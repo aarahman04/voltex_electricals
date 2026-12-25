@@ -26,3 +26,9 @@ In the Vercel project, set these **Production** environment variables:
 At `https://www.voltexelectricals.co.in/admin`, sign in. Every change is one commit to `main` made through the GitHub API, and the Vercel rebuild that follows publishes it (about 1–2 minutes). Removed products disappear immediately: the storefront reads the removal list on every new page load. Added products, prices, restores and photo clean-up appear after the rebuild.
 
 The API is at `/api/admin`. It runs as a Vercel Function. Only authenticated requests can change anything. The public storefront reads only removed product IDs.
+
+## Invoices
+
+`/admin?tab=invoice` builds invoices and quotations. Add products from Manage or from the search on the Invoice tab, then print or save as PDF. The arithmetic is in `src/lib/admin/invoice.js`, tested by `node --test src/lib/admin/invoice.test.js`.
+
+Invoices, customer details and business details are kept in the browser's `localStorage` on that device. They must not go through `/api/admin`: it commits to this repository, which is public.

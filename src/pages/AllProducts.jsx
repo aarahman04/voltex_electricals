@@ -2,8 +2,10 @@ import { useMemo } from "react";
 import { getFacets, products } from "../data/products.js";
 import { categoryList } from "../data/taxonomy.js";
 import Listing from "../components/Listing.jsx";
+import { usePageMeta } from "../lib/usePageMeta.js";
 
 export default function AllProducts() {
+  usePageMeta("All products", `Browse ${categoryList()} across all our brands, then send Voltex Electricals an enquiry.`);
   const facets = useMemo(() => getFacets(null), []);
 
   return (

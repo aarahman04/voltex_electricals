@@ -2,10 +2,12 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getFacets, searchProducts } from "../data/products.js";
 import Listing from "../components/Listing.jsx";
+import { usePageMeta } from "../lib/usePageMeta.js";
 
 export default function Search() {
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
+  usePageMeta(query ? `Search: ${query}` : "Search");
   const [draft, setDraft] = useState(query);
   // A new search fired from elsewhere (header pill, hero) while already on
   // this page updates the URL but not this local draft — adjust it during

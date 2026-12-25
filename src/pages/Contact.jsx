@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
 import { useEnquiry } from "../context/enquiry.js";
 import { enquiryUrl } from "../lib/enquiryMessage.js";
+import { usePageMeta } from "../lib/usePageMeta.js";
 
 export default function Contact() {
+  usePageMeta("Contact", "Call or WhatsApp Voltex Electricals on +91 63099 33720 for product choices, pricing and availability.");
   const { items } = useEnquiry();
   const submit = (event) => {
     event.preventDefault();

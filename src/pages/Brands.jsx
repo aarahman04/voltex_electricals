@@ -2,8 +2,10 @@ import { useState } from "react";
 import { getBrands, getBrandsForCategory } from "../data/products.js";
 import { PUBLISHED } from "../data/taxonomy.js";
 import BrandCard from "../components/BrandCard.jsx";
+import { usePageMeta } from "../lib/usePageMeta.js";
 
 export default function Brands() {
+  usePageMeta("Brands", "Explore every brand at Voltex Electricals and browse its fans, lighting, chandeliers and water geysers.");
   const brands = getBrands();
   const [category, setCategory] = useState(null);
   const visibleBrands = category ? getBrandsForCategory(category).filter((brand) => !brand.hidden) : brands;

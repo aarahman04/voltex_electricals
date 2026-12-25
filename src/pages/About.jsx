@@ -2,8 +2,10 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { getBrands, products } from "../data/products.js";
 import { PUBLISHED, categoryPath } from "../data/taxonomy.js";
+import { usePageMeta } from "../lib/usePageMeta.js";
 
 export default function About() {
+  usePageMeta("About us", "Voltex Electricals is a multi-brand electrical goods dealer for fans, lighting, chandeliers and water heating.");
   const brands = getBrands();
   return <div className="about-page">
     <header className="editorial-heading site-width">

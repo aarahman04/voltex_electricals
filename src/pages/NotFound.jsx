@@ -1,14 +1,16 @@
 import { Link } from "react-router-dom";
 import { PUBLISHED, categoryPath } from "../data/taxonomy.js";
+import { usePageMeta } from "../lib/usePageMeta.js";
 
 export default function NotFound() {
+  usePageMeta("Page not found");
   return (
-    <div className="mx-auto max-w-[640px] px-5 py-28 sm:px-8 sm:py-36">
-      <span className="led" />
+    <div className="site-width py-20 sm:py-28">
+      <p className="eyebrow">Page not found</p>
       <h1 className="nameplate mt-5 text-4xl text-ink sm:text-5xl">
         Nothing wired here
       </h1>
-      <p className="mt-4 text-[15px] leading-relaxed text-ink-muted">
+      <p className="mt-4 max-w-[480px] text-[15px] leading-relaxed text-ink-muted">
         That page isn’t part of the catalogue. Head back and browse by category
         or brand.
       </p>

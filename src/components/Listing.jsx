@@ -162,7 +162,7 @@ export default function Listing({
               onClick={() => setFiltersOpen(true)}
               aria-expanded={filtersOpen}
               aria-controls="catalogue-filters"
-              className="flex items-center gap-2.5 rounded-[8px] border border-seam px-4 py-2.5 text-sm text-ink transition-colors hover:border-seam-strong lg:hidden"
+              className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-[8px] border border-seam bg-surface px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-seam-strong sm:w-auto lg:hidden"
             >
               Filters
               {activeCount > 0 && (
@@ -179,13 +179,13 @@ export default function Listing({
             {/* Was the last native <select> in the app. Three options, so it
                 reads better as the same switch the filters use than as an OS
                 dropdown. */}
-            <div className="ml-auto flex items-center gap-2.5">
+            <div className="flex w-full items-center gap-2.5 sm:ml-auto sm:w-auto">
               <span id="sort-label" className="spec hidden text-ink-muted sm:block">
                 Sort
               </span>
               <div
                 aria-labelledby="sort-label"
-                className="flex gap-1 rounded-[8px] border border-seam bg-surface p-1"
+                className="flex w-full gap-1 rounded-[8px] border border-seam bg-surface p-1"
               >
                 {SORTS.map((s) => (
                   <button
@@ -193,7 +193,7 @@ export default function Listing({
                     type="button"
                     aria-pressed={sort === s.value}
                     onClick={() => setSort(s.value)}
-                    className={`whitespace-nowrap rounded-[5px] px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    className={`whitespace-nowrap rounded-[5px] min-h-10 flex-1 px-3 text-[13px] font-medium transition-colors ${
                       sort === s.value
                         ? "bg-amber-tint text-ink"
                         : "text-ink-muted hover:text-ink"

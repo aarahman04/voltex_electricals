@@ -65,7 +65,7 @@ export default function ShoppableHero({ motionEnabled = true }) {
       <div className="switchboard-copy">
         <p className="eyebrow"><span className="status-light" /> Good energy lives here</p>
         <h1 className="nameplate">Life,<br />switched <span>on.</span></h1>
-        <p className="switchboard-description">The right light. A little fresh air.<br />A whole new feeling.</p>
+        <p className="switchboard-description">The right light. A little fresh air.<br />{" "}A whole new feeling.</p>
         <Link to="/products" className="action-button">Find your essentials <Arrow /></Link>
       </div>
 
@@ -100,7 +100,7 @@ export default function ShoppableHero({ motionEnabled = true }) {
     </div>
 
     <div className="room-shopping site-width" {...browsingEvents}>
-      <div className="room-shopping-intro"><span className="eyebrow">Shop this space</span><p>{scene.name}.<br />Made better.</p><small>Illustrative spaces · Catalogue products</small></div>
+      <div className="room-shopping-intro"><span className="eyebrow">Shop this space</span><p>{scene.name}.<br />{" "}Made better.</p><small>Illustrative spaces · Catalogue products</small></div>
       <div className="room-product-rail">{roomProducts.map((item) => <Link key={item.uid} to={`/product/${item.uid}`} className="room-product-link"><img src={cdnImage(getProductImage(item.product), 120)} alt="" width="64" height="64" /><span><small>{item.product.brand} / {item.type}</small><strong>{item.name}</strong></span><span className="room-product-arrow" aria-hidden="true">↗</span></Link>)}</div>
     </div>
     <div className="space-toolbar site-width">

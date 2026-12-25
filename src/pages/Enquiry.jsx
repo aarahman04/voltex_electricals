@@ -4,8 +4,10 @@ import { cdnImage } from "../lib/image.js";
 import { displayTitle, specSummary } from "../lib/specSummary.js";
 import { useEnquiry } from "../context/enquiry.js";
 import { PUBLISHED, categoryPath } from "../data/taxonomy.js";
+import { usePageMeta } from "../lib/usePageMeta.js";
 
 export default function Enquiry() {
+  usePageMeta("Your enquiry list");
   const { items, remove, clear, count } = useEnquiry();
   return <div className="enquiry-page site-width">
     <header className="catalogue-heading"><div><p className="eyebrow">A space in the making</p><h1 className="nameplate">Your shortlist<span>.</span></h1><p className="catalogue-description">All your good finds, in one place.</p></div><span className="spec">{count} {count === 1 ? "model" : "models"} selected</span></header>

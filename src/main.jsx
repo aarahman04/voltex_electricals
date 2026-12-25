@@ -8,6 +8,16 @@ import "./voltex-system.css";
 import App from "./App.jsx";
 import { catalog } from "./data/catalog.js";
 
+// Most product photos load from manufacturers' servers and some disappear.
+// Swap any that fail for a neutral placeholder. Image errors don't bubble, so
+// this listens in the capture phase.
+const PHOTO_MISSING = "/images/photo-missing.svg";
+window.addEventListener("error", ({ target }) => {
+  if (!(target instanceof HTMLImageElement) || target.getAttribute("src") === PHOTO_MISSING) return;
+  target.removeAttribute("srcset");
+  target.src = PHOTO_MISSING;
+}, true);
+
 async function start() {
   try {
     const response = await fetch(import.meta.env.DEV ? "/__admin?ids" : "/api/admin?ids", { cache: "no-store" });

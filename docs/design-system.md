@@ -7,8 +7,9 @@ Rebuilt September 2026 around warm white, graphite, copper-orange, and physical 
 - Display: Archivo, variable width 100, weight 600–750. Large headings use tight spacing.
 - Body: Instrument Sans.
 - Labels and specifications: IBM Plex Mono.
-- Ink: #202526; secondary text: #646b6c; paper: #f7f7f2; surfaces: #ffffff.
-- Accessible text accent: #cf561d. Primary promotional actions use #e87536 with dark text.
+- Smallest text: 11px (.6875rem) for labels, 12px for sentences. Text contrast is at least 4.5:1 on every surface.
+- Ink: #202526; secondary text: #5d6465; paper: #f7f7f2; surfaces: #ffffff.
+- Accessible text accent: #ae4818. Primary promotional actions use #e87536 with dark text.
 - Borders: #dedfd8; interactive borders: #bfc3bb.
 - Shared page width: 1320px, with 20px phone gutters and fluid tablet/desktop gutters.
 - Rounded surfaces distinguish category displays, product images, controls, and the hero.
