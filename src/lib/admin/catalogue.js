@@ -16,3 +16,7 @@ export function adminCatalogue(state) {
     })),
   ];
 }
+
+// Hand-added products carry their own price; scraped ones get theirs from curation.
+export const shopPrice = (state, product) =>
+  product.uid.startsWith("admin--") ? product.price : state.curation?.prices?.[product.uid];

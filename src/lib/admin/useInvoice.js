@@ -1,0 +1,53 @@
+import { useEffect, useState } from "react";
+import { blankInvoice, blankLine, nextNumber } from "./invoice.js";
+
+// Invoices hold customer details, and the repository behind /api/admin is
+// public, so they stay in this browser and are never sent to that API.
+const CURRENT = "voltex-admin:invoice";
+const SAVED = "voltex-admin:invoices";
+const BUSINESS = "voltex-admin:invoice-business";
+
+function read(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+
+function useStored(key, fallback) {
+  const [value, setValue] = useState(() => read(key, fallback));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    // Losing an invoice silently is worse than one extra render.
+    // oxlint-disable-next-line react/set-state-in-effect
+    catch { setFailed(true); }
+  }, [key, value]);
+  return [value, setValue, failed];
+}
+
+export function useInvoice() {
+  const [invoice, setInvoice, invoiceFailed] = useStored(CURRENT, blankInvoice());
+  const [saved, setSaved, savedFailed] = useStored(SAVED, []);
+  const [business, setBusiness, businessFailed] = useStored(BUSINESS, { name: "Voltex Electricals", gstin: "", phone: "+91 63099 33720", address: "", bank: "" });
+
+  const patch = (fields) => setInvoice((current) => ({ ...current, ...fields }));
+  const setLines = (change) => setInvoice((current) => ({ ...current, lines: change(current.lines) }));
+  return {
+    invoice, saved, business, setBusiness, patch, setLines,
+    failed: invoiceFailed || savedFailed || businessFailed,
+    unsaved: invoice.lines.length > 0 && JSON.stringify(saved.find((item) => item.id === invoice.id)) !== JSON.stringify(invoice),
+    countOf: (uid) => invoice.lines.filter((line) => line.uid === uid).reduce((sum, line) => sum + (Number(line.qty) || 0), 0),
+    // Adding the same product again raises its quantity, like a cart.
+    add: (line) => setLines((lines) => {
+      const index = line.uid ? lines.findIndex((item) => item.uid === line.uid) : -1;
+      return index === -1 ? [...lines, line] : lines.map((item, i) => (i === index ? { ...item, qty: String((Number(item.qty) || 0) + 1) } : item));
+    }),
+    save: () => setSaved((list) => [invoice, ...list.filter((item) => item.id !== invoice.id)]),
+    open: setInvoice,
+    remove: (id) => setSaved((list) => list.filter((item) => item.id !== id)),
+    start: () => setInvoice(blankInvoice({ type: invoice.type, number: nextNumber(saved[0]?.number) })),
+    copy: (source) => {
+      const { id, date, ...fresh } = blankInvoice();
+      setInvoice({ ...fresh, ...source, id, date, number: nextNumber(saved[0]?.number), lines: source.lines.map((line) => ({ ...line, id: blankLine().id })) });
+    },
+  };
+}
