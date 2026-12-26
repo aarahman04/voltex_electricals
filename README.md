@@ -29,6 +29,14 @@ The API is at `/api/admin`. It runs as a Vercel Function. Only authenticated req
 
 ## Invoices
 
-`/admin?tab=invoice` builds invoices and quotations. Add products from Manage or from the search on the Invoice tab, then print or save as PDF. The arithmetic is in `src/lib/admin/invoice.js`, tested by `node --test src/lib/admin/invoice.test.js`.
+`/admin?tab=invoice` builds quotations, tax invoices and proforma invoices, then shares, downloads or prints them as an A4 landscape PDF.
+
+- `src/lib/admin/invoice.js`: the arithmetic and every line of text on the paper (`node --test src/lib/admin/invoice.test.js`).
+- `src/lib/admin/print-template.html`: the paper itself, from the shop's own template. Change the layout here.
+- `src/lib/admin/paper.js` fits rows to pages; `src/lib/admin/pdf.js` turns those pages into a PDF.
 
 Invoices, customer details and business details are kept in the browser's `localStorage` on that device. They must not go through `/api/admin`: it commits to this repository, which is public.
+
+## Search
+
+`src/lib/search.js` is the one search used by the site and the admin (`node --test src/lib/search.test.js`). Add everyday names that differ from the catalogue's, such as "jhumar" for chandelier, to `SYNONYMS` there. `src/lib/units.js` makes "9 Watt" and "9W", or "48 inch" and "1200mm", the same thing.

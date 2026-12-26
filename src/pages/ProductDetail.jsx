@@ -47,8 +47,10 @@ function ProductDetailView({ product: liteProduct }) {
   const [detail, setDetail] = useState(null);
   useEffect(() => {
     let cancelled = false;
-    getProductDetail(liteProduct.uid).then((d) => {
-      if (!cancelled) setDetail(d);
+    // Without its details the page still shows the photo, options and enquiry
+    // button, so a failed download must not leave it loading forever.
+    getProductDetail(liteProduct.uid).catch(() => null).then((d) => {
+      if (!cancelled) setDetail(d ?? {});
     });
     return () => {
       cancelled = true;
@@ -94,7 +96,7 @@ function ProductDetailView({ product: liteProduct }) {
   const more = getMoreFromBrand(product);
   const title = displayTitle(product);
   const price = formatPrice(product.price);
-  const tags = (product.tags ?? []).filter((tag) => !tag.includes("__")).slice(0, 6);
+  const tags = (product.tags ?? []).slice(0, 6);
   usePageMeta(
     title,
     `${title} from ${product.brand}, in ${product.category}${product.subcategory ? ` / ${product.subcategory}` : ""}. Add it to your enquiry list for pricing and availability.`,

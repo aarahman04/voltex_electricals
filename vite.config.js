@@ -95,4 +95,13 @@ function adminPlugin() {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), adminPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        // The catalogue is most of the download and changes on its own
+        // schedule. In its own file, a code change doesn't re-download it.
+        manualChunks: (id) => (id.endsWith('.lite.json') ? 'catalogue' : undefined),
+      },
+    },
+  },
 })

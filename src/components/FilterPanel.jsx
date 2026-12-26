@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { TONES } from "../lib/kelvin.js";
 import Toggle from "./Toggle.jsx";
 
@@ -74,14 +74,16 @@ export default function FilterPanel({
   onClear,
   activeCount,
 }) {
+  // The desktop sidebar and the phone sheet are both on the page.
+  const searchId = useId();
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <label htmlFor="catalogue-search" className="spec mb-2 block text-ink-muted">
+        <label htmlFor={searchId} className="spec mb-2 block text-ink-muted">
           Search this list
         </label>
         <input
-          id="catalogue-search"
+          id={searchId}
           type="search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}

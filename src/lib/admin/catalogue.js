@@ -1,11 +1,12 @@
-import { catalogFull } from "../../data/catalogFull.js";
 import { BRANDS } from "../../data/brands.js";
 
 // Use current API records for admin products: their identity stays the same
 // when a brand changes, and edits are visible before the site rebuilds.
-export function adminCatalogue(state) {
+// `scraped` is catalogFull, or the lighter storefront catalog when the full
+// galleries aren't needed.
+export function adminCatalogue(state, scraped) {
   return [
-    ...catalogFull.filter((p) => !p.uid.startsWith("admin--")),
+    ...scraped.filter((p) => !p.uid.startsWith("admin--")),
     ...(state.products ?? []).map((p) => ({
       ...p,
       uid: `admin--${p.id}`,

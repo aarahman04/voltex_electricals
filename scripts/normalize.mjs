@@ -929,6 +929,18 @@ function isCob(handle, rawTags = []) {
 // Runs on every adapter's output, before dedupe, so one rule covers all three
 // schemas. Relabels only — it never creates, drops or moves a row between the
 // published and parked sets, so the totals are invariant across this pass.
+const MISFILED = [
+  ["Fans", ["Ceiling Fans"], /\bpedestal\b/i, "Pedestal Fans"],
+  ["Fans", ["Table Fans"], /\bwall\b.*\bfan\b/i, "Wall Fans"],
+  ["Lighting", ["Ceiling Lights", "Street & Outdoor Lights", "Wall Lights"], /\brope\b|\bstrip\b/i, "Strip & Rope Lights"],
+  ["Lighting", ["Downlighters & Spotlights", "Lamps & Lanterns"], /\bwall light\b/i, "Wall Lights"],
+];
+
+// Tags the brands' shops use to run sales and lay out pages ("junesale",
+// "usege-regular", "pfs:label-oddcolor"). They were showing on product pages
+// and matching searches.
+const SHOP_TAG = /[_:]|sale|suggest|label|price|usege|^type-|^product-|\bnew\b|new-|stock|best.?seller|featured/i;
+
 function reclassify(published) {
   for (const p of published) {
     // Orient sells four "Backlit / Backlite … Recess Panel" models that landed
@@ -945,6 +957,11 @@ function reclassify(published) {
     // places. Product URLs carry only the uid, so none of them change.
     if (p.category === "Lighting" && p.subcategory === "Chandeliers") {
       p.category = "Chandeliers";
+    }
+
+    // Clear misfilings in the brands' own data: the name says what it is.
+    for (const [category, from, title, to] of MISFILED) {
+      if (p.category === category && from.includes(p.subcategory) && title.test(p.title)) p.subcategory = to;
     }
 
     // Two attributes on fans, not two subcategories. A metal wall fan is a
@@ -970,6 +987,8 @@ function reclassify(published) {
 
 /* ------------------------------------------------------------------ run */
 
+const DETAIL = join(ROOT, "public", "catalogue");
+rmSync(DETAIL, { recursive: true, force: true });
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
@@ -999,6 +1018,8 @@ for (const brand of BRANDS) {
   const adapt = ADAPTERS[brand.schema];
   const { published, parked } = adapt(brand, report);
   reclassify(published);
+  // Tags typed in /admin are the shop's own words; leave those alone.
+  if (brand.schema !== "admin") for (const p of published) p.tags = (p.tags ?? []).filter((tag) => !SHOP_TAG.test(tag));
 
   // Dedupe by uid — scraped CSVs list some products in more than one section.
   const unique = [];
@@ -1040,13 +1061,19 @@ for (const brand of BRANDS) {
   const byCat = {};
   for (const p of curated) (byCat[p.category] ??= []).push(p);
   mkdirSync(join(OUT, brand.slug), { recursive: true });
+  // What only a product's own page shows, one small file each, so opening a
+  // product doesn't download every other product in its category.
+  mkdirSync(join(DETAIL, brand.slug), { recursive: true });
+  for (const { id, sourceUrl, description, specs, images } of curated) {
+    writeFileSync(join(DETAIL, brand.slug, `${id}.json`), JSON.stringify({ sourceUrl, description, specs, images }));
+  }
   for (const [cat, list] of Object.entries(byCat)) {
     const filename = cat.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
     writeFileSync(join(OUT, brand.slug, `${filename}.json`), JSON.stringify(list, null, 1));
     // "Lite" sibling: only the fields list/search/facet pages ever read.
-    // catalog.js eager-bundles this one; ProductDetail lazy-loads the full
-    // file above for description/specs/full gallery, so those heavy fields
-    // never ship to browsers just browsing the catalogue.
+    // catalog.js eager-bundles this one; ProductDetail fetches the rest from
+    // public/catalogue, so those heavy fields never ship to browsers just
+    // browsing the catalogue.
     const lite = list.map((p) => ({
       id: p.id,
       title: p.title,

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { getFacets, searchProducts } from "../data/products.js";
+import { Link, useSearchParams } from "react-router-dom";
+import { facetsFor, searchProducts } from "../data/products.js";
+import { PUBLISHED, categoryPath } from "../data/taxonomy.js";
 import Listing from "../components/Listing.jsx";
 import { usePageMeta } from "../lib/usePageMeta.js";
 
@@ -19,25 +20,20 @@ export default function Search() {
     setDraft(query);
   }
 
-  const results = useMemo(
-    () => (query.trim().length >= 2 ? searchProducts(query, 999) : []),
+  const { items: results, closest } = useMemo(
+    () => (query.trim().length >= 2 ? searchProducts(query) : { items: [], closest: false }),
     [query],
   );
-  const facets = useMemo(() => getFacets(null), []);
+  // Filters come from the results, so every choice leads somewhere.
+  const facets = useMemo(() => {
+    const categories = new Set(results.map((p) => p.category));
+    return facetsFor(results, categories.size === 1 ? [...categories][0] : null);
+  }, [results]);
 
   const submit = (e) => {
     e.preventDefault();
-    setParams(
-      (p) => {
-        if (draft.trim()) p.set("q", draft.trim());
-        else p.delete("q");
-        // drop stale facet filters when the query changes
-        for (const f of facets) p.delete(f.id);
-        p.delete("sub");
-        return p;
-      },
-      { replace: false },
-    );
+    // Starts clean: filters from the last search don't carry over.
+    setParams(draft.trim() ? { q: draft.trim() } : {});
   };
 
   return (
@@ -64,8 +60,9 @@ export default function Search() {
         </form>
         {query.trim().length >= 2 && (
           <p className="spec mt-4 text-ink-muted">
-            {results.length} {results.length === 1 ? "result" : "results"} for “
-            {query.trim()}”
+            {closest
+              ? `Nothing matches all of “${query.trim()}”. Showing the ${results.length} closest.`
+              : `${results.length} ${results.length === 1 ? "result" : "results"} for “${query.trim()}”`}
           </p>
         )}
       </header>
@@ -76,12 +73,14 @@ export default function Search() {
           codes, brands and types.
         </p>
       ) : results.length === 0 ? (
-        <p className="text-sm text-ink-muted">
-          Nothing matches “{query.trim()}”. Try a broader term, or browse by
-          category.
-        </p>
+        <div className="text-sm text-ink-muted">
+          <p>Nothing matches “{query.trim()}”. Try fewer words, or browse:</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {PUBLISHED.map((name) => <Link key={name} to={categoryPath(name)} className="switch-btn switch-btn--ghost text-sm">{name}</Link>)}
+          </div>
+        </div>
       ) : (
-        <Listing baseProducts={results} facets={facets} />
+        <Listing key={query} baseProducts={results} facets={facets} searchParam="within" defaultSortLabel="Best match" />
       )}
     </div>
   );

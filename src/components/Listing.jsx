@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { useSearchParams } from "react-router-dom";
-import { hasOptionValue, matchesQuery } from "../data/products.js";
+import { useLocation, useSearchParams } from "react-router-dom";
+import { hasOptionValue } from "../data/products.js";
+import { filterByQuery } from "../lib/search.js";
 import { displayTitle } from "../lib/specSummary.js";
 import { useDebouncedValue } from "../lib/useDebouncedValue.js";
 import FilterPanel from "./FilterPanel.jsx";
@@ -10,6 +11,9 @@ import Portal from "./Portal.jsx";
 import { useScrollLock } from "../lib/useScrollLock.js";
 
 const PAGE_SIZE = 24;
+// How far each visited list had been opened with "Load more", so coming back
+// from a product shows the same list. Keyed by history entry.
+const openedTo = new Map();
 
 const SORTS = [
   { value: "featured", label: "Featured" },
@@ -24,9 +28,12 @@ export default function Listing({
   baseProducts,
   facets,
   subcategories = [],
+  searchParam = "q",
+  defaultSortLabel = "Featured",
   children,
 }) {
   const [params, setParams] = useSearchParams();
+  const { key: historyKey } = useLocation();
 
   const selectedFacets = useMemo(() => {
     const out = {};
@@ -41,7 +48,7 @@ export default function Listing({
     () => (params.get("sub") ? params.get("sub").split(",").filter(Boolean) : []),
     [params],
   );
-  const search = params.get("q") ?? "";
+  const search = params.get(searchParam) ?? "";
   const debouncedSearch = useDebouncedValue(search, 200);
   const sort = params.get("sort") ?? "featured";
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -84,10 +91,12 @@ export default function Listing({
     });
 
   const setSearch = (value) =>
-    patch((p) => (value ? p.set("q", value) : p.delete("q")));
+    patch((p) => (value ? p.set(searchParam, value) : p.delete(searchParam)));
   const setSort = (value) =>
     patch((p) => (value === "featured" ? p.delete("sort") : p.set("sort", value)));
-  const clearFilters = () => setParams({}, { replace: true });
+  // Only what this list set. On the search page "q" is the search itself.
+  const clearFilters = () =>
+    patch((p) => [searchParam, "sub", "sort", ...facets.map((f) => f.id)].forEach((name) => p.delete(name)));
 
   const activeCount =
     selectedSubs.length +
@@ -105,9 +114,9 @@ export default function Listing({
           return false;
         }
       }
-      if (query && !matchesQuery(p, query)) return false;
       return true;
     });
+    if (query) items = filterByQuery(items, query);
 
     if (sort === "az") {
       items = [...items].sort((a, b) =>
@@ -121,7 +130,8 @@ export default function Listing({
     return items;
   }, [baseProducts, facets, selectedFacets, selectedSubs, debouncedSearch, sort]);
 
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [visibleCount, setVisibleCount] = useState(() => openedTo.get(historyKey) ?? PAGE_SIZE);
+  useEffect(() => { openedTo.set(historyKey, visibleCount); }, [historyKey, visibleCount]);
   // A new filtered set (different filters/sort/search) pages back to the
   // start — adjusted during render (React's documented pattern) rather than
   // in an effect, same approach as Search.jsx's syncedQuery.
@@ -199,7 +209,7 @@ export default function Listing({
                         : "text-ink-muted hover:text-ink"
                     }`}
                   >
-                    {s.label}
+                    {s.value === "featured" ? defaultSortLabel : s.label}
                   </button>
                 ))}
               </div>

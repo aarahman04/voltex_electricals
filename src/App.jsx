@@ -1,6 +1,6 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useState } from "react";
 import { motion, MotionConfig, useReducedMotion } from "framer-motion";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import Header from "./components/Header.jsx";
 import Footer from "./components/Footer.jsx";
 import { ShopNoticeProvider } from "./context/ShopNotice.jsx";
@@ -20,15 +20,29 @@ const Contact = lazy(() => import("./pages/Contact.jsx"));
 const NotFound = lazy(() => import("./pages/NotFound.jsx"));
 const AdminApp = lazy(() => import("./pages/admin/AdminApp.jsx"));
 
+// Where each visited page was scrolled to, by history entry.
+const scrolledTo = new Map();
+
 export default function App() {
   const location = useLocation();
+  const navigation = useNavigationType();
   const [motionPaused, setMotionPaused] = useState(false);
   const reducedMotion = useReducedMotion();
   const motionEnabled = !motionPaused && !reducedMotion;
   const toggleMotion = () => setMotionPaused((paused) => !paused);
 
   useEffect(() => {
-    window.scrollTo({ top: 0 });
+    // An open menu or search pins the page and reports a scroll of 0.
+    const remember = () => { if (document.body.style.position !== "fixed") scrolledTo.set(location.key, window.scrollY); };
+    window.addEventListener("scroll", remember, { passive: true });
+    return () => window.removeEventListener("scroll", remember);
+  }, [location.key]);
+
+  // A new page starts at the top; Back returns to where you were in the list.
+  useLayoutEffect(() => {
+    window.scrollTo({ top: navigation === "POP" ? scrolledTo.get(location.key) ?? 0 : 0 });
+    // Filters and sorting change the key and must not move the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
   if (location.pathname.replace(/\/$/, "") === "/admin") {

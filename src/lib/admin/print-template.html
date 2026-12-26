@@ -1,0 +1,110 @@
+<!-- The shop's own print layout, from Voltex-Print-Template.html. Text is bound
+     by paper.js with textContent; never put customer details in here. -->
+<style>
+* { box-sizing: border-box }
+:host { all: initial; display: block; font: 12px/1.3 'Voltex Print', Arial, sans-serif; font-kerning: none; font-variant-ligatures: none; color: #111; print-color-adjust: exact; -webkit-print-color-adjust: exact; text-size-adjust: none; -webkit-text-size-adjust: none }
+.sheet {
+  width: 297mm; height: 209.8mm; padding: 8mm 9mm;
+  display: flex; flex-direction: column; background: white;
+  break-after: page; overflow-wrap: anywhere;
+}
+.sheet:last-child { break-after: auto }
+.sheet > * { flex: none }
+[hidden] { display: none !important }
+header { text-align: center; position: relative; border: 1px solid; padding: 5px 86px; font-size: 13px; min-height: 83px }
+header svg { position: absolute; left: 11px; top: 8px }
+h1, h2 { margin: 0; text-transform: uppercase; font-size: 21px; letter-spacing: 1px }
+h2 { font-size: 15px; letter-spacing: 2px; padding: 5px; text-align: center }
+h2, .details, .totals { border: 1px solid; border-top: none }
+.details { display: grid; grid-template-columns: 36% 32% 32%; line-height: 1.38 }
+.details > div, .words { padding: 6px 10px }
+.details > div + div, .amounts { border-left: 1px solid }
+.fields > div { display: grid; grid-template-columns: 109px 1fr }
+.fields i { float: right; padding-right: 7px; font-style: normal }
+.intro, .continued { margin: 0; padding: 5px 9px; border-inline: 1px solid }
+.intro, .address, .closing { white-space: pre-line }
+.continued, footer, .amounts > div { display: flex; justify-content: space-between; gap: 10px }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 11px; line-height: 1.13 }
+th, td { text-align: center; border: 1px solid #333; padding: 1px 5px; height: 17px }
+th { background: #eee; font-size: 12px; height: 22px; border-block: 1.5px solid #111 }
+tr, .totals { break-inside: avoid }
+td:nth-child(3), td:nth-child(4) { text-align: left }
+td:nth-child(n+6) { text-align: right; font-variant-numeric: tabular-nums }
+td:last-child { font-weight: bold }
+.totals { display: grid; grid-template-columns: 68% 32% }
+.amounts > div { padding: 3px 10px; font-size: 13px }
+.amounts .grand { border-top: 1px solid; font-size: 16px; padding: 7px 10px; font-weight: bold }
+.gap { padding-inline: 10px }
+b[hidden] + span .gap { display: none }
+footer { margin-top: auto; padding-top: 6px; color: #444; font-size: 11px }
+</style>
+
+<!-- A single reusable page. Only the opening page includes the buyer and terms. -->
+<template id="sheet">
+  <section class="sheet">
+    <header>
+      <svg width="65" height="65" viewBox="0 0 100 100"><rect width="100" height="100" rx="9" fill="#111"/><path stroke="#df930c" stroke-width="13" d="M19 22L39 82"/><g fill="none" stroke="#ddd" stroke-width="13" stroke-linecap="round"><path d="M15 15L22 13M81 18H69Q62 18 59 28L39 83H76M51 50H69"/></g><circle cx="82" cy="50" r="5" fill="#df930c"/></svg>
+      <h1 data-field="seller.name"></h1>
+      <div class="address" data-field="seller.address"></div>
+      <div data-field="seller.contact"></div>
+      <div><b data-optional>GSTIN: <span data-field="seller.gstin"></span></b><span data-optional><span class="gap">|</span>PAN: <span data-field="seller.pan"></span></span></div>
+    </header>
+    <div class="opening">
+      <h2 data-field="title"></h2>
+      <div class="details">
+        <div>
+          <div data-field="buyerLabel"></div>
+          <b data-field="buyer.name"></b>
+          <div class="address" data-field="buyer.address"></div>
+          <div data-optional><b>GSTIN:</b> <span data-field="buyer.gstin"></span></div>
+          <div data-optional><b>Kind attention:</b> <span data-field="buyer.person"></span></div>
+          <div data-optional><b>Mobile:</b> <span data-field="buyer.phone"></span></div>
+          <div data-optional><b>Ship to:</b> <span class="address" data-field="buyer.shipTo"></span></div>
+        </div>
+        <div><b><u>Terms and Conditions</u></b><div class="fields terms"></div></div>
+        <div class="fields references"></div>
+      </div>
+      <p class="intro" data-field="introduction"></p>
+    </div>
+    <div class="continued">
+      <b data-field="number"></b>
+      <b><span data-field="title"></span> (CONTINUED)</b>
+      <span data-field="date"></span>
+    </div>
+    <table>
+      <colgroup>
+        <col style="width:4%"><col style="width:8%"><col style="width:14%"><col style="width:43%">
+        <col style="width:5%"><col style="width:6%"><col style="width:9%"><col style="width:11%">
+      </colgroup>
+      <thead><tr>
+        <th>S.No.</th><th>HSN Code</th><th>Item Code</th><th>Description</th>
+        <th>Unit</th><th>Qty</th><th>Unit Price (₹)</th><th>Amount (₹)</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+    <footer>
+      <span><span data-field="number"></span> &nbsp; | &nbsp; <span data-field="date"></span></span>
+      <b class="counter">Page 000 of 000</b>
+    </footer>
+  </section>
+</template>
+
+<!-- One row per product. All input is plain text. -->
+<template id="line">
+  <tr>
+    <td data-field="serial"></td><td data-field="hsn"></td><td data-field="code"></td>
+    <td data-field="description"></td><td data-field="unit"></td><td data-field="qty"></td>
+    <td data-field="price"></td><td data-field="amount"></td>
+  </tr>
+</template>
+
+<!-- Appears once, immediately after the last item. -->
+<template id="summary">
+  <aside class="totals">
+    <div class="words">
+      <b>Amount in words:</b> <span data-field="words"></span><br><br>
+      <span class="closing" data-field="closing"></span>
+    </div>
+    <div class="amounts"></div>
+  </aside>
+</template>

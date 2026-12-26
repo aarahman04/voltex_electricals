@@ -1,6 +1,8 @@
 import { useConfirm } from "./useConfirm.jsx";
 import { useEffect, useMemo, useState } from "react";
-import { getBrands, matchesQuery } from "../../data/products.js";
+import { getBrands } from "../../data/products.js";
+import { catalogFull } from "../../data/catalogFull.js";
+import { filterByQuery } from "../../lib/search.js";
 import { adminCatalogue } from "../../lib/admin/catalogue.js";
 import Photo from "./Photo.jsx";
 import Sheet from "./Sheet.jsx";
@@ -15,7 +17,7 @@ function readRecent() {
 export default function RemoveProducts({ state, save, setShellBusy }) {
   const { confirm: askConfirm, confirmation } = useConfirm();
   const curation = state.curation;
-  const products = useMemo(() => adminCatalogue(state), [state]);
+  const products = useMemo(() => adminCatalogue(state, catalogFull), [state]);
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("");
@@ -39,7 +41,7 @@ export default function RemoveProducts({ state, save, setShellBusy }) {
     return () => media.removeEventListener("change", update);
   }, []);
   const removedIds = new Set((curation.removed ?? []).map((p) => p.uid));
-  const visible = products.filter((p) => !removedIds.has(p.uid) && matchesQuery(p, query) && (!brand || p.brandSlug === brand) && (!category || p.category === category) && (!subcategory || p.subcategory === subcategory));
+  const visible = filterByQuery(products, query).filter((p) => !removedIds.has(p.uid) && (!brand || p.brandSlug === brand) && (!category || p.category === category) && (!subcategory || p.subcategory === subcategory));
   const shownProducts = visible.slice(0, shown);
   const categories = [...new Set(products.map((p) => p.category))].sort();
   const types = [...new Set(products.filter((p) => p.category === category && (!brand || p.brandSlug === brand)).map((p) => p.subcategory))].sort();

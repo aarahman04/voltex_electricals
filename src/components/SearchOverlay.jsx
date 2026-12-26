@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { searchProducts } from "../data/products.js";
@@ -19,18 +19,19 @@ export default function SearchOverlay({ open, onClose }) {
     onClose();
   };
 
-  const results = useMemo(
-    () => (query.trim().length >= 2 ? searchProducts(query, 8) : []),
-    [query],
+  // Deferred, so a slow phone never makes typing wait for results.
+  const search = useDeferredValue(query);
+  const { items, closest } = useMemo(
+    () => (search.trim().length >= 2 ? searchProducts(search) : { items: [], closest: false }),
+    [search],
   );
-  const total = useMemo(
-    () => (query.trim().length >= 2 ? searchProducts(query, 999).length : 0),
-    [query],
-  );
+  const results = items.slice(0, 8);
+  const total = items.length;
 
   useEffect(() => {
     if (!open) return undefined;
-    const t = setTimeout(() => inputRef.current?.focus(), 20);
+    // The first search builds the index; do it now, not on the first letter.
+    const t = setTimeout(() => { inputRef.current?.focus(); searchProducts("fan"); }, 20);
     const onKey = (e) => {
       if (e.key === "Escape") close();
     };
@@ -92,6 +93,7 @@ export default function SearchOverlay({ open, onClose }) {
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search models, brands, types…"
+                    style={{ outline: "none" }} // The box around it lights up instead.
                     className="h-14 w-full bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-muted/60"
                   />
                   <button type="button" onClick={close} className="spec shrink-0 text-ink-muted hover:text-ink">
@@ -107,6 +109,8 @@ export default function SearchOverlay({ open, onClose }) {
                         a type — “Atomberg”, “1200mm”, “panel light”.
                       </p>
                     ) : (
+                      <>
+                      {closest && <p className="px-5 pt-4 text-sm text-ink-muted">No exact match. Closest models:</p>}
                       <ul>
                         {results.map((p) => (
                           <li key={p.uid}>
@@ -137,6 +141,7 @@ export default function SearchOverlay({ open, onClose }) {
                           </li>
                         ))}
                       </ul>
+                      </>
                     )}
                     {total > results.length && (
                       <button

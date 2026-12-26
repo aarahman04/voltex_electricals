@@ -1,6 +1,6 @@
 // Run with: node --test src/lib/admin/invoice.test.js
 import assert from "node:assert/strict";
-import { blankInvoice, blankLine, lineAmount, money, nextNumber, productLine, totals, unitPrice } from "./invoice.js";
+import { BUSINESS, blankInvoice, blankLine, inWords, lineAmount, money, nextNumber, otherState, paperData, productLine, suggestNumber, totals, unitPrice, upgradeBusiness, upgradeInvoice } from "./invoice.js";
 
 // The client's own sample invoice, 24/12/2026.
 const sample = [[32, 1090], [30, 216], [18, 713], [15, 338], [20, 18.3], [100, 7.8], [10, 7.2], [20, 6], [20, 12], [10, 7], [3, 470], [3, 400], [2, 267], [100, 175], [6, 36], [1, 5100]]
@@ -8,7 +8,7 @@ const sample = [[32, 1090], [30, 216], [18, 713], [15, 338], [20, 18.3], [100, 7
 const invoice = blankInvoice({ lines: sample });
 const t = totals(invoice);
 assert.equal(money(t.subtotal), "86,872.00");
-assert.deepEqual(t.taxes, [{ label: "CGST (9%)", amount: 7818.48 }, { label: "SGST (9%)", amount: 7818.48 }]);
+assert.deepEqual(t.taxes.map((tax) => [tax.label, tax.amount]), [["CGST (9%)", 7818.48], ["SGST (9%)", 7818.48]]);
 assert.equal(t.roundOff, 0.04);
 assert.equal(money(t.total), "1,02,509.00");
 
@@ -40,3 +40,35 @@ assert.equal(product.code, "A1");
 assert.equal(product.price, "2500");
 assert.equal(product.options[1].description, "Orient Fan - Brown");
 assert.equal(productLine({ uid: "x--2", title: "Orient Fan", brand: "Orient", variants: [] }, null).description, "Orient Fan");
+
+// The paper: figures from the template guide's worked example.
+assert.equal(inWords(1153665), "Eleven lakh fifty-three thousand six hundred and sixty-five rupees only.");
+assert.equal(inWords(0), "Zero rupees only.");
+assert.equal(inWords(1), "One rupee only.");
+assert.equal(inWords(20100000.5), "Two crore one lakh rupees and fifty paise only.");
+const demo = paperData({ ...blankInvoice(), type: "Quotation", due: "2026-12-31", lines: [blankLine({ qty: "1", price: "977682" })] }, BUSINESS);
+assert.deepEqual(demo.totals, [["Taxable amount (₹)", "9,77,682.00"], ["CGST (9%)", "87,991.38"], ["SGST (9%)", "87,991.38"], ["Round off", "+0.24"], ["Grand Total", "11,53,665.00"]]);
+assert.deepEqual(demo.terms.at(0), ["Valid until", "31/12/2026"]);
+const igst = paperData({ ...blankInvoice(), taxMode: "igst", lines: sample }, BUSINESS);
+assert.deepEqual(igst.terms.filter(([label]) => label.includes("GST")), [["IGST", "18%"]]);
+assert.deepEqual(igst.totals.map(([label]) => label).filter((label) => label.includes("GST")), ["IGST (18%)"]);
+assert.ok(!/quot/i.test(JSON.stringify(igst)), "no quotation wording on an invoice");
+
+assert.equal(otherState({ customer: { gstin: "27AALCV7125M1ZQ" } }, BUSINESS), "Maharashtra");
+assert.equal(otherState({ customer: { gstin: "36AALCV7125M1ZQ" } }, BUSINESS), null);
+assert.equal(otherState({ customer: { gstin: "27" } }, BUSINESS), null);
+
+// Each kind of document has its own series, and a used number is never offered.
+const used = [{ type: "Tax Invoice", number: "A/008" }, { type: "Quotation", number: "Q/3" }, { type: "Tax Invoice", number: "A/009" }];
+assert.equal(suggestNumber("Tax Invoice", used), "A/010");
+assert.equal(suggestNumber("Quotation", used), "Q/4");
+assert.equal(suggestNumber("Proforma Invoice", used), "");
+
+// Invoices and details stored by the first version still open.
+const old = upgradeInvoice({ id: "x", type: "Invoice", date: "2026-12-01", customer: { name: "A", gstin: "" }, lines: [], notes: "Deliver Monday" });
+assert.equal(old.type, "Tax Invoice");
+assert.equal(old.closing, "Deliver Monday");
+assert.equal(old.customer.shipTo, "");
+assert.deepEqual(upgradeInvoice(old), old);
+assert.equal(upgradeBusiness({ name: "Shop", gstin: "", phone: "1" }).gstin, BUSINESS.gstin);
+assert.equal(upgradeBusiness({ ...BUSINESS, gstin: "" }).gstin, "");

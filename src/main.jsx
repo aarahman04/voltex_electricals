@@ -18,24 +18,39 @@ window.addEventListener("error", ({ target }) => {
   target.src = PHOTO_MISSING;
 }, true);
 
-async function start() {
-  try {
-    const response = await fetch(import.meta.env.DEV ? "/__admin?ids" : "/api/admin?ids", { cache: "no-store" });
-    if (!response.ok) throw new Error(`Curation request failed: ${response.status}`);
-    const { removed } = await response.json();
-    const hidden = new Set((removed ?? []).map((item) => item.uid));
-    catalog.splice(0, catalog.length, ...catalog.filter((product) => !hidden.has(product.uid)));
-  } catch (error) {
-    console.error("Could not load live curation", error);
-  }
-
-  createRoot(document.getElementById("root")).render(
-    <StrictMode>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </StrictMode>,
-  );
+// Products removed in /admin since the last deploy. Waiting for this list left
+// the page blank until the server answered, so draw first with the list from
+// the last visit, and redraw only if it turns out something on show has gone.
+const REMOVED = "voltex:removed";
+const everything = [...catalog];
+function hideRemoved(removed) {
+  const hidden = new Set(removed);
+  const shown = everything.filter((product) => !hidden.has(product.uid));
+  const changed = shown.length !== catalog.length || shown.some((product, index) => product !== catalog[index]);
+  if (changed) catalog.splice(0, catalog.length, ...shown);
+  return changed;
 }
 
-start();
+try { hideRemoved(JSON.parse(localStorage.getItem(REMOVED)) ?? []); } catch { /* No stored list, or storage is off. */ }
+
+const root = createRoot(document.getElementById("root"));
+const render = (version) => root.render(
+  <StrictMode>
+    <BrowserRouter key={version}>
+      <App />
+    </BrowserRouter>
+  </StrictMode>,
+);
+render(0);
+
+async function refreshRemoved() {
+  const response = await fetch(import.meta.env.DEV ? "/__admin?ids" : "/api/admin?ids", { cache: "no-store" });
+  if (!response.ok) throw new Error(`Curation request failed: ${response.status}`);
+  const { removed } = await response.json();
+  const published = new Set(everything.map((product) => product.uid));
+  const pending = (removed ?? []).map((item) => item.uid).filter((uid) => published.has(uid));
+  if (hideRemoved(pending) && !location.pathname.startsWith("/admin")) render(1);
+  try { localStorage.setItem(REMOVED, JSON.stringify(pending)); } catch { /* Storage is off; ask again next visit. */ }
+}
+
+refreshRemoved().catch((error) => console.error("Could not load live curation", error));

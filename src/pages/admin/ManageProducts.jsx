@@ -1,6 +1,7 @@
 import { useConfirm } from "./useConfirm.jsx";
 import { useMemo, useState } from "react";
-import { matchesQuery } from "../../data/products.js";
+import { catalogFull } from "../../data/catalogFull.js";
+import { filterByQuery } from "../../lib/search.js";
 import { adminCatalogue, shopPrice } from "../../lib/admin/catalogue.js";
 import { uploadPhoto } from "../../lib/admin/api.js";
 import { productLine } from "../../lib/admin/invoice.js";
@@ -25,8 +26,8 @@ export default function ManageProducts({ state, save, setShellBusy, bill }) {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(null);
   const [progress, setProgress] = useState("");
-  const products = useMemo(() => adminCatalogue(state), [state]);
-  const visible = products.filter((p) => matchesQuery(p, query) && (filter !== "admin" || p.uid.startsWith("admin--")) && (filter !== "unbranded" || (p.uid.startsWith("admin--") && p.brandSlug === "other")));
+  const products = useMemo(() => adminCatalogue(state, catalogFull), [state]);
+  const visible = filterByQuery(products, query).filter((p) => (filter !== "admin" || p.uid.startsWith("admin--")) && (filter !== "unbranded" || (p.uid.startsWith("admin--") && p.brandSlug === "other")));
   async function run(action, message) {
     setBusy(true); setShellBusy(true); setError(""); setStatus("Saving…");
     try { await save(action); setStatus(message); return true; }

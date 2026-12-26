@@ -1,12 +1,7 @@
+import { normalizeOption } from "./attributes.js";
 import { TONES } from "./kelvin.js";
 
 const TONE_NAMES = new Set(TONES.map((t) => t.name));
-
-// The catalogue writes the same sweep four ways: "1200MM", "1200mm",
-// "1200 MM". They are one value.
-export function normalizeOption(value) {
-  return String(value).replace(/\s+/g, "").toUpperCase();
-}
 
 function distinct(product, key) {
   const values = new Map();
