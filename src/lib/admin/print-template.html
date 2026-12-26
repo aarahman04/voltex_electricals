@@ -25,7 +25,7 @@ h2, .details, .totals { border: 1px solid; border-top: none }
 .intro, .address, .closing { white-space: pre-line }
 .continued, footer, .amounts > div { display: flex; justify-content: space-between; gap: 10px }
 table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 11px; line-height: 1.13 }
-th, td { text-align: center; border: 1px solid #333; padding: 1px 5px; height: 17px }
+th, td { text-align: center; border: 1px solid #333; padding: 0 5px; height: var(--row) }
 th { background: #eee; font-size: 12px; height: 22px; border-block: 1.5px solid #111 }
 tr, .totals { break-inside: avoid }
 td:nth-child(3), td:nth-child(4) { text-align: left }
@@ -83,7 +83,7 @@ footer { margin-top: auto; padding-top: 6px; color: #444; font-size: 11px }
       <tbody></tbody>
     </table>
     <footer>
-      <span><span data-field="number"></span> &nbsp; | &nbsp; <span data-field="date"></span></span>
+      <span><span data-optional><span data-field="number"></span> &nbsp; | &nbsp; </span><span data-field="date"></span></span>
       <b class="counter">Page 000 of 000</b>
     </footer>
   </section>

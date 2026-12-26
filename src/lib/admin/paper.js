@@ -46,14 +46,36 @@ export function paperRoot(host) {
   return root;
 }
 
+// Row heights to try, in px. The text stays the same size; only the space
+// around it changes.
+const ROW_HEIGHTS = [17, 16, 15];
+// The totals never sit on a last page with fewer items than this, if there are
+// that many.
+const LAST_PAGE_ROWS = 3;
+
 // Returns the page elements. Throws when one item is too tall for a page.
 export async function layOut(host, data) {
   await Promise.all([document.fonts.load("12px 'Voltex Print'"), document.fonts.load("bold 12px 'Voltex Print'")]);
+  // Fewest pages wins; among those, the roomiest rows.
+  let best = ROW_HEIGHTS[0];
+  let pages = arrange(host, data, best);
+  if (pages.length === 1) return pages;
+  let shown = best;
+  for (const height of ROW_HEIGHTS.slice(1)) {
+    const tighter = arrange(host, data, height);
+    shown = height;
+    if (tighter.length < pages.length) { best = height; pages = tighter; }
+  }
+  return shown === best ? pages : arrange(host, data, best);
+}
+
+function arrange(host, data, rowHeight) {
   const root = paperRoot(host);
   const pages = [];
   function addPage() {
     const first = !pages.length;
     const page = clone("sheet", data);
+    page.style.setProperty("--row", `${rowHeight}px`);
     page.querySelector(first ? ".continued" : ".opening").remove();
     if (first) {
       pairs(page.querySelector(".terms"), data.terms);
@@ -89,11 +111,12 @@ export async function layOut(host, data) {
     if (!fits(page)) throw new Error(`Item ${index + 1}${last ? ", the closing message or payment details are" : " is"} too long to fit on a page. Shorten the text.`);
   }
 
-  // Share rows between the last two pages where there's room, in order.
+  // Pages are filled to the bottom. Only when that leaves the totals nearly
+  // alone do a few rows move over to keep them company.
   if (pages.length > 1) {
     const before = pages.at(-2).querySelector("tbody");
     const tail = page.querySelector("tbody");
-    while (tail.rows.length + 1 < before.rows.length) {
+    while (tail.rows.length < LAST_PAGE_ROWS && before.rows.length > LAST_PAGE_ROWS) {
       const row = before.lastElementChild;
       tail.prepend(row);
       if (!fits(page)) { before.append(row); break; }

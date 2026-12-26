@@ -1,6 +1,6 @@
 // Run with: node --test src/lib/admin/invoice.test.js
 import assert from "node:assert/strict";
-import { BUSINESS, blankInvoice, blankLine, inWords, lineAmount, money, nextNumber, otherState, paperData, productLine, suggestNumber, totals, unitPrice, upgradeBusiness, upgradeInvoice } from "./invoice.js";
+import { BUSINESS, blankInvoice, blankLine, inWords, lineAmount, money, nextNumber, makeBackup, nextReferences, paperData, parseList, productLine, readBackup, recall, remembered, suggestNumber, taxAdvice, totals, unitPrice, upgradeBusiness, upgradeInvoice } from "./invoice.js";
 
 // The client's own sample invoice, 24/12/2026.
 const sample = [[32, 1090], [30, 216], [18, 713], [15, 338], [20, 18.3], [100, 7.8], [10, 7.2], [20, 6], [20, 12], [10, 7], [3, 470], [3, 400], [2, 267], [100, 175], [6, 36], [1, 5100]]
@@ -54,9 +54,44 @@ assert.deepEqual(igst.terms.filter(([label]) => label.includes("GST")), [["IGST"
 assert.deepEqual(igst.totals.map(([label]) => label).filter((label) => label.includes("GST")), ["IGST (18%)"]);
 assert.ok(!/quot/i.test(JSON.stringify(igst)), "no quotation wording on an invoice");
 
-assert.equal(otherState({ customer: { gstin: "27AALCV7125M1ZQ" } }, BUSINESS), "Maharashtra");
-assert.equal(otherState({ customer: { gstin: "36AALCV7125M1ZQ" } }, BUSINESS), null);
-assert.equal(otherState({ customer: { gstin: "27" } }, BUSINESS), null);
+// Which tax a GSTIN points to, both ways.
+const from = (gstin, taxMode) => taxAdvice({ taxMode, customer: { gstin } }, BUSINESS);
+assert.deepEqual(from("27AALCV7125M1ZQ", "split"), { taxMode: "igst", state: "Maharashtra" });
+assert.deepEqual(from("36AALCV7125M1ZQ", "igst"), { taxMode: "split", state: "Telangana" });
+for (const [gstin, mode] of [["36AALCV7125M1ZQ", "split"], ["27AALCV7125M1ZQ", "igst"], ["27AALCV7125M1ZQ", "none"], ["27", "split"], ["", "split"]]) assert.equal(from(gstin, mode), null);
+
+// The last customer's PO and state never reach the next invoice.
+assert.deepEqual(nextReferences([["Sales rep.", "R"], ["Place of supply", "Goa"], ["Customer PO", "77"]], BUSINESS), [["Sales rep.", "R"], ["Place of supply", "Telangana"], ["Customer PO", ""]]);
+
+// What an item sold for last time, percent included, comes back with it.
+const memory = remembered([{ lines: [blankLine({ description: "Copper Lug", price: "100", percent: "5", hsn: "8536", unit: "PAC" })] }, { lines: [blankLine({ description: "copper lug", price: "50" })] }]);
+const again = recall(blankLine({ description: "copper lug " }), memory);
+assert.deepEqual([again.price, again.hsn, again.unit, again.percent], ["105", "8536", "PAC", ""]);
+assert.equal(recall(blankLine({ description: "copper lug", price: "90" }), memory).price, "90");
+
+// Pasted lists.
+const pasted = (text) => parseList(text).map((l) => [l.description, l.qty, l.unit, l.price]);
+assert.deepEqual(pasted(`1. Polycab 4 sqmm 3 core cable - 90 mtr
+2) Copper lug 16 sqmm x 20
+
+- Anchor 6A switch 1M: 77 nos @ 34
+Havells 9W bulb 10 pcs rs. 120/-
+5 boxes of PVC tape
+Finolex wire 1.5 sqmm qty 4 rolls @ ₹1,650.50
+Earthing plate
+18W panel light`), [
+  ["Polycab 4 sqmm 3 core cable", "90", "MTR", ""], ["Copper lug 16 sqmm", "20", "NOS", ""], ["Anchor 6A switch 1M", "77", "NOS", "34"], ["Havells 9W bulb", "10", "NOS", "120"],
+  ["PVC tape", "5", "BOX", ""], ["Finolex wire 1.5 sqmm", "4", "ROL", "1650.50"], ["Earthing plate", "1", "NOS", ""], ["18W panel light", "1", "NOS", ""],
+]);
+const excel = parseList("S.No.\tHSN Code\tItem Code\tDescription\tUnit\tQty\tRate\tAmount\n1\t85446090\tPCAA25X4C\tPOLYCAB ALUMINIUM CABLE 25 SQMM\tMTR\t30.00\t1,216.00\t36,480.00");
+assert.equal(excel.length, 1);
+assert.deepEqual([excel[0].hsn, excel[0].code, excel[0].description, excel[0].unit, excel[0].qty, excel[0].price], ["85446090", "PCAA25X4C", "POLYCAB ALUMINIUM CABLE 25 SQMM", "MTR", "30.00", "1216.00"]);
+
+// A backup comes back whole; anything else is refused.
+const backup = readBackup(makeBackup([invoice], { ...BUSINESS, name: "Shop" }));
+assert.deepEqual(backup.invoices, [invoice]);
+assert.equal(backup.business.name, "Shop");
+for (const bad of ["", "{}", "[]", '{"voltexInvoices":1}']) assert.throws(() => readBackup(bad), /backup file/);
 
 // Each kind of document has its own series, and a used number is never offered.
 const used = [{ type: "Tax Invoice", number: "A/008" }, { type: "Quotation", number: "Q/3" }, { type: "Tax Invoice", number: "A/009" }];

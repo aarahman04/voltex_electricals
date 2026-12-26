@@ -33,9 +33,11 @@ The API is at `/api/admin`. It runs as a Vercel Function. Only authenticated req
 
 - `src/lib/admin/invoice.js`: the arithmetic and every line of text on the paper (`node --test src/lib/admin/invoice.test.js`).
 - `src/lib/admin/print-template.html`: the paper itself, from the shop's own template. Change the layout here.
-- `src/lib/admin/paper.js` fits rows to pages; `src/lib/admin/pdf.js` turns those pages into a PDF.
+- `src/lib/admin/paper.js` fits rows to pages: each page is filled, and rows tighten slightly when that saves a page; `src/lib/admin/pdf.js` turns those pages into a PDF.
 
 Invoices, customer details and business details are kept in the browser's `localStorage` on that device. They must not go through `/api/admin`: it commits to this repository, which is public.
+
+The open invoice is stored on every change; there is no Save button. "Back up" and "Restore" under All move invoices between devices as a file. That file holds customer details, so never commit it.
 
 ## Search
 

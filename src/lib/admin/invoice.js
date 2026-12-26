@@ -30,6 +30,8 @@ export const blankInvoice = (fields) => ({
   number: "",
   date: today(),
   due: "",
+  // The day it was last shared, downloaded or printed.
+  sent: "",
   customer: { name: "", phone: "", gstin: "", address: "", person: "", shipTo: "" },
   // [label, value] pairs, so a row can be renamed or added. Empty ones don't print.
   terms: [["Payment", "Immediate"], ["Delivery", ""]],
@@ -217,11 +219,102 @@ const STATES = {
   "01": "Jammu and Kashmir", "02": "Himachal Pradesh", "03": "Punjab", "04": "Chandigarh", "05": "Uttarakhand", "06": "Haryana", "07": "Delhi", "08": "Rajasthan", "09": "Uttar Pradesh",
   10: "Bihar", 11: "Sikkim", 12: "Arunachal Pradesh", 13: "Nagaland", 14: "Manipur", 15: "Mizoram", 16: "Tripura", 17: "Meghalaya", 18: "Assam", 19: "West Bengal", 20: "Jharkhand", 21: "Odisha", 22: "Chhattisgarh", 23: "Madhya Pradesh", 24: "Gujarat", 26: "Dadra and Nagar Haveli and Daman and Diu", 27: "Maharashtra", 29: "Karnataka", 30: "Goa", 31: "Lakshadweep", 32: "Kerala", 33: "Tamil Nadu", 34: "Puducherry", 35: "Andaman and Nicobar Islands", 36: "Telangana", 37: "Andhra Pradesh", 38: "Ladakh",
 };
-const stateOf = (gstin) => (/^\d{2}\w{13}$/.test(gstin.trim()) ? STATES[gstin.trim().slice(0, 2)] : undefined);
+const stateOf = (gstin) => (validGstin(gstin) ? STATES[gstin.trim().slice(0, 2)] : undefined);
+export const validGstin = (gstin) => /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/i.test(gstin.trim());
 
-// The customer's state when it isn't ours, which normally means IGST.
-export function otherState(invoice, business) {
+// The tax the customer's GSTIN points to, when it differs from what's chosen:
+// IGST for another state, CGST + SGST for ours. Null when there's nothing to say.
+export function taxAdvice(invoice, business) {
   const theirs = stateOf(invoice.customer.gstin);
   const ours = stateOf(business.gstin);
-  return theirs && ours && theirs !== ours ? theirs : null;
+  if (!theirs || !ours || invoice.taxMode === "none") return null;
+  const taxMode = theirs === ours ? "split" : "igst";
+  return taxMode === invoice.taxMode ? null : { taxMode, state: theirs };
+}
+
+const isPlace = (label) => /place of supply/i.test(label);
+export const withPlace = (references, state) => references.map(([label, value]) => [label, isPlace(label) ? state : value]);
+
+// References for the next invoice: the sales rep stays, but not the last
+// customer's PO or state.
+export const nextReferences = (references, business) =>
+  withPlace(references, stateOf(business.gstin) ?? "").map(([label, value]) => [label, /\bPO\b/i.test(label) ? "" : value]);
+
+// --- Remembering items ------------------------------------------------------
+
+const itemKey = (line) => line.uid ?? line.description.trim().toLowerCase();
+
+// Every item on earlier invoices, newest first, at the price it was sold for.
+export function remembered(invoices) {
+  const items = new Map();
+  for (const line of invoices.flatMap((invoice) => invoice.lines)) {
+    if (line.description.trim() && !items.has(itemKey(line))) items.set(itemKey(line), { ...line, price: unitPrice(line) ? String(unitPrice(line)) : "", percent: "", direction: "up" });
+  }
+  return items;
+}
+
+// Fills in what a new line is missing from the last time it was sold.
+export function recall(line, items) {
+  const last = items.get(itemKey(line));
+  if (!last) return line;
+  return { ...line, price: line.price || last.price, hsn: line.hsn || last.hsn, code: line.code || last.code, unit: line.unit === "NOS" ? last.unit : line.unit };
+}
+
+// --- Pasting a list ---------------------------------------------------------
+
+const UNIT_NAMES = [
+  [/^(nos?|numbers?|pcs?|pieces?|ea|each)$/, "NOS"], [/^(m|mtrs?|met(re|er)s?)$/, "MTR"], [/^(sets?)$/, "SET"], [/^(box|boxes)$/, "BOX"],
+  [/^(pac|packs?|pkts?|packets?)$/, "PAC"], [/^(kgs?)$/, "KG"], [/^(rol|rolls?|coils?|bundles?)$/, "ROL"], [/^(pairs?)$/, "PAIR"],
+];
+const unitName = (text) => UNIT_NAMES.find(([pattern]) => pattern.test(text.trim().toLowerCase().replace(/\.$/, "")))?.[1];
+const UNIT = "(nos?|numbers?|pcs?|pieces?|m|mtrs?|met(?:re|er)s?|sets?|box(?:es)?|pac(?:ks?)?|pkts?|packets?|kgs?|rol(?:ls?)?|coils?|bundles?|pairs?)\\.?";
+const NUMBER = "(\\d[\\d,]*(?:\\.\\d+)?)";
+const PRICE = new RegExp(`[\\s,-]*(?:@|₹|\\brs\\.?|\\binr\\b|\\brate\\b)[\\s:.]*(?:₹|rs\\.?)?\\s*${NUMBER}\\s*(?:/-)?(?:\\s*(?:each|per\\s+\\w+|/\\s*\\w+))?\\s*$`, "i");
+const plain = (text) => text.replace(/,/g, "");
+const isNumber = (text) => /^₹?\s*\d[\d,]*(\.\d+)?$/.test(text);
+
+// A row copied from Excel. The description is the longest text; a number of 4
+// or more digits before it is the HSN; after it come quantity, rate, amount.
+function fromCells(cells) {
+  const texts = cells.map((cell, index) => ({ cell, index })).filter(({ cell }) => cell && !isNumber(cell) && !unitName(cell));
+  if (!texts.length) return null;
+  const description = texts.reduce((longest, item) => (item.cell.length > longest.cell.length ? item : longest));
+  const code = texts.find(({ index }) => index < description.index)?.cell ?? "";
+  const hsn = cells.slice(0, description.index).find((cell) => /^\d{4,8}$/.test(cell)) ?? "";
+  const numbers = cells.slice(description.index + 1).filter(isNumber).map((cell) => plain(cell.replace("₹", "").trim()));
+  // Titles have no numbers beside them.
+  if (!numbers.length && /description|particulars|item|product|qty|quantity/i.test(cells.join(" "))) return null;
+  return { description: description.cell, code, hsn, unit: cells.map(unitName).find(Boolean) ?? "NOS", qty: numbers[0] ?? "1", price: numbers[1] ?? "" };
+}
+
+function fromSentence(line) {
+  let text = line.replace(/^\s*(?:\d{1,3}\s*[.)]\s+|[-*•–]\s*)/, "").trim();
+  const price = PRICE.exec(text);
+  if (price) text = text.slice(0, price.index).trim();
+  const take = (pattern, name, qty, unit) => {
+    const match = pattern.exec(text);
+    return match && match[name].trim() && { description: match[name].trim(), qty: plain(match[qty]), unit: (unit && match[unit] && unitName(match[unit])) || "NOS" };
+  };
+  const found =
+    take(new RegExp(`^(.*?\\S)[\\s:=,–-]*(?:\\bqty\\b[\\s:.=-]*)${NUMBER}\\s*${UNIT}?$`, "i"), 1, 2, 3) ||
+    take(new RegExp(`^(.*?\\S)[\\s:=,x×*–-]+${NUMBER}\\s*${UNIT}$`, "i"), 1, 2, 3) ||
+    take(new RegExp(`^(.*?\\S)\\s*(?:\\s[-–x×*]\\s*|[=:]\\s*)${NUMBER}$`, "i"), 1, 2) ||
+    take(new RegExp(`^${NUMBER}\\s*(?:${UNIT}\\s+(?:of\\s+)?|[x×*]\\s*)(.+)$`, "i"), 3, 1, 2) ||
+    { description: text, qty: "1", unit: "NOS" };
+  return found.description && { ...found, code: "", hsn: "", price: price ? plain(price[1]) : "" };
+}
+
+// A list copied from WhatsApp, an email or Excel, as invoice lines.
+export const parseList = (text) =>
+  text.split(/\r?\n/).filter((line) => line.trim()).map((line) => (line.includes("\t") ? fromCells(line.split("\t").map((cell) => cell.trim())) : fromSentence(line))).filter(Boolean).map((fields) => blankLine(fields));
+
+// --- Backup -----------------------------------------------------------------
+
+export const makeBackup = (invoices, business) => JSON.stringify({ voltexInvoices: 1, invoices, business });
+
+export function readBackup(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { /* Reported below. */ }
+  if (data?.voltexInvoices !== 1 || !Array.isArray(data.invoices)) throw new Error("That isn’t a Voltex invoice backup file.");
+  return { invoices: data.invoices.filter((item) => item?.id && Array.isArray(item.lines) && item.customer).map(upgradeInvoice), business: upgradeBusiness(data.business ?? {}) };
 }
