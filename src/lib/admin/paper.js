@@ -1,5 +1,6 @@
 // Lays an invoice out on A4 pages using print-template.html. Pages are measured,
 // not counted: each row goes on the sheet it really fits on.
+import { clean } from "./invoice.js";
 import source from "./print-template.html?raw";
 
 const template = document.createElement("template");
@@ -8,7 +9,7 @@ template.innerHTML = source;
 function fill(element, data) {
   for (const node of element.querySelectorAll("[data-field]")) {
     const value = node.dataset.field.split(".").reduce((obj, key) => obj?.[key], data);
-    node.textContent = value ?? "";
+    node.textContent = clean(value);
     // An empty table cell stays, or the rest of its row would move left.
     if (!node.textContent.trim() && node.tagName !== "TD") (node.closest("[data-optional]") || node).hidden = true;
   }
@@ -26,8 +27,8 @@ function pairs(container, entries, amounts = false) {
     const row = document.createElement("div");
     const left = document.createElement("span");
     const right = document.createElement(amounts ? "b" : "span");
-    left.textContent = label;
-    right.textContent = value;
+    left.textContent = clean(label);
+    right.textContent = clean(value);
     if (!amounts) {
       const colon = document.createElement("i");
       colon.textContent = ":";

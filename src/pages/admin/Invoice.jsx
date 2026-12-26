@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { TYPES, blankLine, closing, dueLabel, introduction, lineAmount, makeBackup, money, readBackup, showDate, taxAdvice, today, totals, unitPrice, validGstin, withPlace } from "../../lib/admin/invoice.js";
+import { useSearchParams } from "react-router-dom";
+import { TYPES, blankLine, closing, dueLabel, introduction, lineAmount, makeBackup, money, readBackup, showDate, taxAdvice, today, totals, unitPrice, validGstin, withOption, withPlace } from "../../lib/admin/invoice.js";
 import InvoicePreview from "./InvoicePreview.jsx";
 import PaperView from "./PaperView.jsx";
 import PasteList from "./PasteList.jsx";
@@ -23,35 +24,35 @@ function Quantity({ line, name, change }) {
   return <div className="invoice-qty"><button type="button" aria-label={`One less, ${name}`} onClick={() => step(-1)}>−</button><Amount aria-label={`Quantity, ${name}`} value={line.qty} onFocus={(e) => e.target.select()} onChange={(e) => change({ qty: e.target.value })} /><button type="button" aria-label={`One more, ${name}`} onClick={() => step(1)}>+</button></div>;
 }
 
-function OptionSelect({ line, change }) {
-  return line.options.length > 0 && <select aria-label={`Option, ${line.description}`} value={line.options.findIndex((o) => o.description === line.description)} onChange={(e) => { const { description, code } = line.options[e.target.value]; change({ description, code }); }}><option value={-1} disabled>Choose option</option>{line.options.map((option, i) => <option key={i} value={i}>{option.label || "Standard"}{option.code && ` (${option.code})`}</option>)}</select>;
+function OptionSelect({ line, choose }) {
+  return line.options.length > 0 && <select aria-label={`Option, ${line.description}`} value={line.options.findIndex((o) => o.description === line.description)} onChange={(e) => { const { description, code } = line.options[e.target.value]; choose({ description, code }); }}><option value={-1} disabled>Choose option</option>{line.options.map((option, i) => <option key={i} value={i}>{option.label || "Standard"}{option.code && ` (${option.code})`}</option>)}</select>;
 }
 
 // Quantity and price are the two things every item needs, so they're on the
 // row. Everything else about it is one tap away.
-function Row({ line, index, change, onEdit }) {
+function Row({ line, index, change, choose, onEdit }) {
   const name = line.description || `item ${index + 1}`;
   const percent = Number(line.percent);
   return <li className="invoice-row">
     <button type="button" className="invoice-row-name" aria-label={`Edit ${name}`} onClick={onEdit}><span>{index + 1}.</span><strong data-missing={!line.description.trim() || undefined}>{line.description || "No name yet"}</strong><span className="invoice-edit">Edit</span></button>
-    <OptionSelect line={line} change={change} />
+    <OptionSelect line={line} choose={choose} />
     <div className="invoice-row-numbers"><Quantity line={line} name={name} change={change} /><span aria-hidden="true">×</span><label className="invoice-price">₹<Amount aria-label={`Unit price, ${name}`} placeholder="Price" data-missing={!(Number(line.price) > 0)} value={line.price} onChange={(e) => change({ price: e.target.value })} /></label></div>
     <div className="invoice-row-total"><button type="button" className="admin-chip" onClick={onEdit}>{percent > 0 ? `${line.direction === "up" ? "+" : "−"}${percent}% · ₹${money(unitPrice(line))} each` : "+/− %"}</button><strong>₹{money(lineAmount(line))}</strong></div>
   </li>;
 }
 
-function ItemSheet({ line, index, count, change, setLines, onRemove, onClose }) {
+function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onClose }) {
   const name = line.description || `item ${index + 1}`;
   const field = (key) => ({ value: line[key], onChange: (e) => change({ [key]: e.target.value }) });
   const move = (by) => setLines((lines) => { const next = [...lines]; [next[index + by], next[index]] = [next[index], next[index + by]]; return next; });
   return <Sheet title={`Item ${index + 1}`} onClose={onClose} footer={<><button className="admin-button admin-danger-text" onClick={onRemove}>Remove item</button><Done onClick={onClose} /></>}><div className="admin-fields">
     <label>Description<textarea rows={3} placeholder="What is it?" {...field("description")} /></label>
-    <OptionSelect line={line} change={change} />
+    <OptionSelect line={line} choose={choose} />
     <div className="invoice-two"><div><span className="invoice-label">Quantity</span><Quantity line={line} name={name} change={change} /></div><label>Unit<input list="invoice-units" {...field("unit")} /></label></div>
     <div className="invoice-two"><label>Unit price ₹<Amount placeholder="0" {...field("price")} /></label><div><span className="invoice-label">Change price by</span><PercentControl name={name} direction={line.direction} percent={line.percent} onChange={change} /></div></div>
     <p className="invoice-sum">{line.qty || 0} × ₹{money(unitPrice(line))} = <strong>₹{money(lineAmount(line))}</strong></p>
     <div className="invoice-two"><label>HSN code<input inputMode="numeric" {...field("hsn")} /></label><label>Item code<input {...field("code")} /></label></div>
-    {count > 1 && <div className="admin-row-actions"><button className="admin-button" disabled={index === 0} onClick={() => move(-1)}>↑ Move up</button><button className="admin-button" disabled={index === count - 1} onClick={() => move(1)}>↓ Move down</button></div>}
+    <div className="admin-row-actions">{count > 1 && <><button className="admin-button" disabled={index === 0} onClick={() => move(-1)}>↑ Move up</button><button className="admin-button" disabled={index === count - 1} onClick={() => move(1)}>↓ Move down</button></>}<button className="admin-button" onClick={() => { setLines((lines) => lines.toSpliced(index + 1, 0, { ...line, id: blankLine().id })); onClose(); }}>Duplicate</button></div>
   </div></Sheet>;
 }
 
@@ -132,7 +133,7 @@ function Saved({ bill, onOpen, askConfirm }) {
     if (!file) return;
     try {
       const added = bill.restore(readBackup(await file.text()));
-      setMessage(`${added} ${added === 1 ? "invoice" : "invoices"} added.`);
+      setMessage(`${added} ${added === 1 ? "invoice" : "invoices"} added or updated.`);
     } catch (error) { setMessage(error.message); }
   }
   const remove = async (item) => { if (await askConfirm(`Delete ${item.type.toLowerCase()} ${item.number} for ${item.customer.name || "no customer name"}? This cannot be undone.`)) bill.remove(item.id); };
@@ -147,13 +148,19 @@ function Saved({ bill, onOpen, askConfirm }) {
 }
 
 const STEPS = ["Customer", "Items", "Total"];
+const PLACES = ["customer", "items", "total", "all"];
 
 export default function Invoice({ state, bill }) {
   const { invoice, business, patch, setLines } = bill;
   const { confirm: askConfirm, confirmation } = useConfirm();
-  const [view, setView] = useState("edit");
-  // Phones show one step at a time; wider screens show them all.
-  const [step, setStep] = useState(invoice.lines.length ? 1 : 0);
+  // Phones show one step at a time; wider screens show them all. The place is
+  // in the address, so a phone's Back goes back a step, not out of the invoice.
+  const [params, setParams] = useSearchParams();
+  const [first] = useState(invoice.lines.length ? 1 : 0);
+  const [last, setLast] = useState(first);
+  const place = PLACES.indexOf(params.get("at"));
+  const view = place === 3 ? "saved" : "edit";
+  const step = place < 0 || place === 3 ? first : place;
   const [sheet, setSheet] = useState(null);
   const [editing, setEditing] = useState(null);
   const [all, setAll] = useState({ direction: "up", percent: "" });
@@ -167,11 +174,28 @@ export default function Invoice({ state, bill }) {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  // The place picked on the paper may only show after the next render.
+  const target = useRef(null);
+  function goToTarget() {
+    const section = target.current && document.getElementById(target.current);
+    if (!section?.getClientRects().length) return;
+    target.current = null;
+    section.scrollIntoView({ block: "center" });
+    section.querySelector("input").focus({ preventScroll: true });
+  }
+  useEffect(goToTarget);
+  // Back also closes whatever was open on top.
+  useEffect(() => {
+    const close = () => { setSheet(null); setEditing(null); };
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, []);
   const { customer, lines } = invoice;
   const sums = totals(invoice);
   const incomplete = lines.filter((line) => !line.description.trim() || lineAmount(line) === 0).length;
   const field = (key) => ({ value: invoice[key], onChange: (e) => patch({ [key]: e.target.value }) });
   const changeLine = (id) => (fields) => setLines((items) => items.map((item) => (item.id === id ? { ...item, ...fields } : item)));
+  const choose = (id) => (option) => setLines((items) => items.map((item) => (item.id === id ? withOption(item, option, bill.items) : item)));
   const edited = lines.findIndex((line) => line.id === editing);
   const close = () => setSheet(null);
   const listed = (pairs) => pairs.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`);
@@ -182,10 +206,11 @@ export default function Invoice({ state, bill }) {
   const done = [!missing.length, lines.length > 0 && !incomplete, Boolean(invoice.sent)];
 
   function goTo(next) {
-    setStep(next);
+    setLast(next);
+    if (next !== place) setParams({ tab: "invoice", at: PLACES[next] }, { replace: wide });
     if (!wide) requestAnimationFrame(() => top.current?.scrollIntoView({ block: "start" }));
   }
-  function fresh() { setView("edit"); setStatus(""); setUndo(null); }
+  function fresh() { setStatus(""); setUndo(null); }
   function newOne() { bill.start(); fresh(); goTo(0); }
   function removeLine(line) {
     const index = lines.indexOf(line);
@@ -200,11 +225,8 @@ export default function Invoice({ state, bill }) {
     if (part === "item") return setEditing(lines[index]?.id);
     if (["business", "terms", "messages"].includes(part)) return setSheet(part);
     goTo(part === "totals" ? 2 : 0);
-    requestAnimationFrame(() => {
-      const section = document.getElementById(`invoice-${part}`);
-      section?.scrollIntoView({ block: "center" });
-      section?.querySelector("input")?.focus({ preventScroll: true });
-    });
+    target.current = `invoice-${part}`;
+    requestAnimationFrame(goToTarget);
   }
   async function preview() {
     const problems = [incomplete > 0 && `${incomplete} ${incomplete === 1 ? "item has" : "items have"} no name, quantity or price.`, missing.length > 0 && `Missing: ${missing.join(", ")}.`].filter(Boolean);
@@ -215,7 +237,7 @@ export default function Invoice({ state, bill }) {
   return <>
     {confirmation}
     <datalist id="invoice-units">{["NOS", "MTR", "SET", "BOX", "PAC", "KG", "ROL", "PAIR"].map((unit) => <option key={unit} value={unit} />)}</datalist>
-    <div className="invoice-top" ref={top}><h1 className="nameplate">{view === "saved" ? "All invoices" : invoice.type}</h1><button className="admin-button" onClick={newOne}>+ New</button><button className="admin-button" onClick={() => setView(view === "saved" ? "edit" : "saved")}>{view === "saved" ? "← Back" : `All (${bill.saved.length})`}</button></div>
+    <div className="invoice-top" ref={top}><h1 className="nameplate">{view === "saved" ? "All invoices" : invoice.type}</h1><button className="admin-button" onClick={newOne}>+ New</button><button className="admin-button" onClick={() => (view === "saved" ? goTo(last) : setParams({ tab: "invoice", at: "all" }))}>{view === "saved" ? "← Back" : `All (${bill.saved.length})`}</button></div>
     {bill.failed && <p role="alert" className="admin-banner admin-error">This browser could not store your invoice. Share or print it before you close this page.</p>}
     {view === "saved" ? <Saved bill={bill} askConfirm={askConfirm} onOpen={() => { fresh(); goTo(1); }} /> : <>
       <nav className="invoice-steps" aria-label="Steps">{STEPS.map((name, index) => <button key={name} type="button" aria-current={step === index ? "step" : undefined} onClick={() => goTo(index)}><span aria-hidden="true">{done[index] ? "✓" : index + 1}</span>{name}{index === 1 && lines.length > 0 && ` (${lines.length})`}</button>)}</nav>
@@ -229,7 +251,7 @@ export default function Invoice({ state, bill }) {
           <Customer key={invoice.id} bill={bill} />
         </div>
         <section><div className="invoice-items-head"><h2>Items <span>{lines.length}</span></h2></div>
-          <ol className="invoice-rows">{lines.map((line, index) => <Row key={line.id} line={line} index={index} change={changeLine(line.id)} onEdit={() => setEditing(line.id)} />)}</ol>
+          <ol className="invoice-rows">{lines.map((line, index) => <Row key={line.id} line={line} index={index} change={changeLine(line.id)} choose={choose(line.id)} onEdit={() => setEditing(line.id)} />)}</ol>
           {!lines.length && <p className="invoice-none">No items yet. Search your products, paste the customer’s list, or type your own.</p>}
           <div className="invoice-add"><button className="switch-btn" onClick={() => setSheet("picker")}>+ Add products</button><button className="admin-button" onClick={() => setSheet("paste")}>Paste a list</button><button className="admin-button" onClick={() => typeItem()}>+ Type an item</button></div>
           {lines.length > 1 && <details className="admin-optional"><summary>Change every price by %</summary><form className="invoice-all" onSubmit={(e) => { e.preventDefault(); setLines((items) => items.map((line) => ({ ...line, ...all }))); setStatus(Number(all.percent) > 0 ? `All prices ${all.direction === "up" ? "up" : "down"} ${all.percent}%` : "Percentages cleared"); }}><PercentControl name="all items" {...all} onChange={(fields) => setAll({ ...all, ...fields })} /><button className="admin-button">Apply to all</button></form></details>}
@@ -267,6 +289,6 @@ export default function Invoice({ state, bill }) {
     {sheet === "terms" && <TermsSheet invoice={invoice} patch={patch} onClose={close} />}
     {sheet === "messages" && <MessagesSheet invoice={invoice} business={business} patch={patch} onClose={close} />}
     {sheet === "preview" && <InvoicePreview invoice={invoice} business={business} onPick={pick} onSent={bill.markSent} onClose={close} />}
-    {edited > -1 && <ItemSheet key={editing} line={lines[edited]} index={edited} count={lines.length} change={changeLine(editing)} setLines={setLines} onRemove={() => removeLine(lines[edited])} onClose={() => setEditing(null)} />}
+    {edited > -1 && <ItemSheet key={editing} line={lines[edited]} index={edited} count={lines.length} change={changeLine(editing)} choose={choose(editing)} setLines={setLines} onRemove={() => removeLine(lines[edited])} onClose={() => setEditing(null)} />}
   </>;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BUSINESS, blankInvoice, blankLine, nextReferences, recall, remembered, suggestNumber, today, upgradeBusiness, upgradeInvoice } from "./invoice.js";
 
 // Invoices hold customer details, and the repository behind /api/admin is
@@ -15,7 +15,21 @@ function read(key, fallback) {
 function useStored(key, fallback, upgrade) {
   const [value, setValue] = useState(() => upgrade(read(key, fallback)));
   const [failed, setFailed] = useState(false);
+  // The same invoice may be open in another tab. Follow its changes, or this
+  // tab's older copy would overwrite them. What came from there isn't written
+  // back, as the other tab may already have moved on.
+  const received = useRef(null);
   useEffect(() => {
+    const follow = (event) => {
+      if (event.key !== key || !event.newValue) return;
+      received.current = upgrade(JSON.parse(event.newValue));
+      setValue(received.current);
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [key, upgrade]);
+  useEffect(() => {
+    if (value === received.current) return;
     try { localStorage.setItem(key, JSON.stringify(value)); }
     // Losing an invoice silently is worse than one extra render.
     // oxlint-disable-next-line react/set-state-in-effect
@@ -26,18 +40,25 @@ function useStored(key, fallback, upgrade) {
 
 const hasContent = (invoice) => invoice.lines.length > 0 || invoice.customer.name.trim() !== "";
 
+const upgradeList = (list) => list.map(upgradeInvoice);
+// A blank one left open since last week is for today.
+function upgradeOpen(stored) {
+  const invoice = upgradeInvoice(stored);
+  return hasContent(invoice) ? invoice : { ...invoice, date: today() };
+}
+
 // There is no Save button: the open invoice is stored on every change, and is
 // part of the list as soon as it has a customer or an item.
 export function useInvoice() {
-  const [invoice, setInvoice, invoiceFailed] = useStored(CURRENT, blankInvoice(), upgradeInvoice);
-  const [stored, setStored, storedFailed] = useStored(OTHERS, [], (list) => list.map(upgradeInvoice));
+  const [invoice, setInvoice, invoiceFailed] = useStored(CURRENT, blankInvoice(), upgradeOpen);
+  const [stored, setStored, storedFailed] = useStored(OTHERS, [], upgradeList);
   const [business, setBusiness, businessFailed] = useStored(SELLER, BUSINESS, upgradeBusiness);
   const others = useMemo(() => stored.filter((item) => item.id !== invoice.id), [stored, invoice.id]);
   const items = useMemo(() => remembered(others), [others]);
   const saved = hasContent(invoice) ? [invoice, ...others] : others;
 
-  const patch = (fields) => setInvoice((current) => ({ ...current, ...fields }));
-  const setLines = (change) => setInvoice((current) => ({ ...current, lines: change(current.lines) }));
+  const patch = (fields) => setInvoice((current) => ({ ...current, ...fields, changed: Date.now() }));
+  const setLines = (change) => setInvoice((current) => ({ ...current, lines: change(current.lines), changed: Date.now() }));
   // Put the open invoice in the list and show another.
   const show = (next) => {
     setStored(saved.filter((item) => item.id !== next.id));
@@ -45,7 +66,9 @@ export function useInvoice() {
   };
   const copyOf = (source, type) => {
     const { id, date, due, sent } = blankInvoice();
-    return { ...source, id, date, due, sent, type, number: suggestNumber(type, saved), lines: source.lines.map((line) => ({ ...line, id: blankLine().id })) };
+    // "Pleased to quote" has no place on an invoice, even in their own words.
+    const reword = (text) => (type !== source.type && /quot/i.test(text ?? "") ? null : text);
+    return { ...source, id, date, due, sent, type, changed: Date.now(), introduction: reword(source.introduction), closing: reword(source.closing), number: suggestNumber(type, saved), lines: source.lines.map((line) => ({ ...line, id: blankLine().id })) };
   };
   return {
     invoice, saved, others, items, business, setBusiness, patch, setLines,
@@ -65,7 +88,7 @@ export function useInvoice() {
     })),
     // A number the app filled in follows the type; one typed by hand stays.
     setType: (type) => setInvoice((current) => ({
-      ...current, type, number: !current.number || current.number === suggestNumber(current.type, others) ? suggestNumber(type, others) : current.number,
+      ...current, type, changed: Date.now(), number: !current.number || current.number === suggestNumber(current.type, others) ? suggestNumber(type, others) : current.number,
     })),
     markSent: () => {
       patch({ sent: today() });
@@ -89,9 +112,12 @@ export function useInvoice() {
     // An accepted quotation becomes a tax invoice with everything filled in.
     toInvoice: (source) => show(copyOf(source, "Tax Invoice")),
     restore: (backup) => {
-      const known = new Set(saved.map((item) => item.id));
-      const added = backup.invoices.filter((item) => !known.has(item.id));
-      setStored([...others, ...added]);
+      // New ones, and newer copies of ones already here.
+      const mine = new Map(saved.map((item) => [item.id, item]));
+      const added = backup.invoices.filter((item) => !mine.has(item.id) || item.changed > mine.get(item.id).changed);
+      const ids = new Set(added.map((item) => item.id));
+      setStored([...others.filter((item) => !ids.has(item.id)), ...added.filter((item) => item.id !== invoice.id)]);
+      if (ids.has(invoice.id)) setInvoice(added.find((item) => item.id === invoice.id));
       if (!saved.length) setBusiness(backup.business);
       return added.length;
     },

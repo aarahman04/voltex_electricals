@@ -1,6 +1,6 @@
 // Run with: node --test src/lib/admin/invoice.test.js
 import assert from "node:assert/strict";
-import { BUSINESS, blankInvoice, blankLine, inWords, lineAmount, money, nextNumber, makeBackup, nextReferences, paperData, parseList, productLine, readBackup, recall, remembered, suggestNumber, taxAdvice, totals, unitPrice, upgradeBusiness, upgradeInvoice } from "./invoice.js";
+import { BUSINESS, blankInvoice, blankLine, clean, inWords, lineAmount, money, nextNumber, makeBackup, nextReferences, paperData, parseList, productLine, readBackup, recall, remembered, suggestNumber, taxAdvice, totals, unitPrice, upgradeBusiness, upgradeInvoice, withOption } from "./invoice.js";
 
 // The client's own sample invoice, 24/12/2026.
 const sample = [[32, 1090], [30, 216], [18, 713], [15, 338], [20, 18.3], [100, 7.8], [10, 7.2], [20, 6], [20, 12], [10, 7], [3, 470], [3, 400], [2, 267], [100, 175], [6, 36], [1, 5100]]
@@ -98,6 +98,28 @@ const used = [{ type: "Tax Invoice", number: "A/008" }, { type: "Quotation", num
 assert.equal(suggestNumber("Tax Invoice", used), "A/010");
 assert.equal(suggestNumber("Quotation", used), "Q/4");
 assert.equal(suggestNumber("Proforma Invoice", used), "");
+
+// A new financial year starts a new series.
+const lastYear = [{ type: "Tax Invoice", number: "VE/26-27/045" }];
+assert.equal(suggestNumber("Tax Invoice", lastYear, "2027-03-31"), "VE/26-27/046");
+assert.equal(suggestNumber("Tax Invoice", lastYear, "2027-04-01"), "VE/27-28/001");
+assert.equal(suggestNumber("Tax Invoice", [{ type: "Tax Invoice", number: "VE/27-28/001" }, ...lastYear], "2027-04-02"), "VE/27-28/002");
+assert.equal(suggestNumber("Tax Invoice", [{ type: "Tax Invoice", number: "2026-27/9" }], "2027-05-01"), "2027-28/1");
+assert.equal(suggestNumber("Tax Invoice", [{ type: "Tax Invoice", number: "A-10-12-7" }], "2027-05-01"), "A-10-12-8");
+
+// Invisible marks from WhatsApp, and a GSTIN typed in small letters.
+const marked = paperData({ ...blankInvoice(), customer: { ...blankInvoice().customer, gstin: "27aalcv 7125m1zq" }, lines: sample }, BUSINESS);
+assert.equal(marked.buyer.gstin, "27AALCV7125M1ZQ");
+assert.equal(clean("\u202a+91 99999\u202c"), "+91 99999");
+assert.equal(parseList("\u200eLug - 5 nos")[0].description, "Lug");
+
+// Each size keeps its own price.
+const sizes = remembered([{ lines: [blankLine({ uid: "fan", description: "Fan - 600", price: "" }), blankLine({ uid: "fan", description: "Fan - 1200", price: "2500" })] }, { lines: [blankLine({ uid: "fan", description: "Fan - 600", price: "1500" })] }]);
+const small = recall(blankLine({ uid: "fan", description: "Fan - 600" }), sizes);
+assert.equal(small.price, "1500");
+assert.equal(withOption(small, { description: "Fan - 1200", code: "" }, sizes).price, "2500");
+assert.equal(withOption(small, { description: "Fan - 900", code: "" }, sizes).price, "");
+assert.equal(withOption({ ...small, price: "999" }, { description: "Fan - 900", code: "" }, sizes).price, "999");
 
 // Invoices and details stored by the first version still open.
 const old = upgradeInvoice({ id: "x", type: "Invoice", date: "2026-12-01", customer: { name: "A", gstin: "" }, lines: [], notes: "Deliver Monday" });

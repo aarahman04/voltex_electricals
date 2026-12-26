@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { catalog } from "../../data/catalog.js";
 import { adminCatalogue, shopPrice } from "../../lib/admin/catalogue.js";
-import { blankLine, money, productLine } from "../../lib/admin/invoice.js";
+import { blankLine, money, productLine, recall } from "../../lib/admin/invoice.js";
 import { formatPrice } from "../../lib/price.js";
 import { search } from "../../lib/search.js";
 import Photo from "./Photo.jsx";
@@ -24,8 +24,9 @@ export default function ProductPicker({ state, bill, onCustom, onClose }) {
   const { items: matches, closest } = useMemo(() => {
     if (wanted.trim()) return search(products, wanted);
     // Nothing typed yet: products sold before come first.
-    const before = products.filter((p) => bill.items.has(p.uid));
-    return { items: before.length ? [...before, ...products.filter((p) => !bill.items.has(p.uid))] : products };
+    const sold = new Set([...bill.items.values()].map((line) => line.uid));
+    const before = products.filter((p) => sold.has(p.uid));
+    return { items: before.length ? [...before, ...products.filter((p) => !sold.has(p.uid))] : products };
   }, [products, wanted, bill.items]);
   const typedMatches = useMemo(() => {
     if (!wanted.trim()) return typed.slice(0, 5);
@@ -58,7 +59,7 @@ export default function ProductPicker({ state, bill, onCustom, onClose }) {
       const added = bill.countOf(p.uid);
       const line = added > 0 && lines.findLast((item) => item.uid === p.uid);
       const price = shopPrice(state, p);
-      const last = bill.items.get(p.uid)?.price;
+      const last = recall(productLine(p), bill.items).price;
       return <li key={p.uid} data-added={added > 0}><div className="admin-photo"><Photo photo={p.images.primary} /></div><div className="invoice-pick-name"><strong>{p.title}</strong><span className="admin-muted">{[p.brand, price ? formatPrice(price) : last ? `Last sold at ₹${money(Number(last))}` : "No price set"].join(" · ")}</span></div>
         {line ? <div className="invoice-pick-added"><div className="invoice-qty"><button type="button" aria-label={`One less, ${p.title}`} onClick={() => bill.step(p.uid, -1)}>−</button><output>{added}</output><button type="button" aria-label={`One more, ${p.title}`} onClick={() => bill.step(p.uid, 1)}>+</button></div><label className="invoice-price">₹<input type="number" inputMode="decimal" min={0} step="any" aria-label={`Unit price, ${p.title}`} placeholder="Price" data-missing={!(Number(line.price) > 0)} value={line.price} onChange={(e) => setPrice(line.id, e.target.value)} /></label></div>
           : <button className="admin-button" aria-label={`Add ${p.title}`} onClick={() => addProduct(p)}>Add</button>}</li>;

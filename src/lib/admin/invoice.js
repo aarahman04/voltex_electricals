@@ -10,6 +10,11 @@ const num = (value) => {
 const round2 = (n) => Math.round(Number((n * 100).toPrecision(14))) / 100;
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
+// Text copied from WhatsApp carries invisible direction marks, which no font
+// can draw. (The joiners Hindi and Telugu need are kept.)
+export const clean = (text) => String(text ?? "").replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "").replace(/\u2011/g, "-");
+const tidyCode = (text) => clean(text).replace(/\s/g, "").toUpperCase();
+
 export const money = (n) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const today = () => {
@@ -32,6 +37,8 @@ export const blankInvoice = (fields) => ({
   due: "",
   // The day it was last shared, downloaded or printed.
   sent: "",
+  // When it was last edited, to tell which copy is newer when restoring.
+  changed: 0,
   customer: { name: "", phone: "", gstin: "", address: "", person: "", shipTo: "" },
   // [label, value] pairs, so a row can be renamed or added. Empty ones don't print.
   terms: [["Payment", "Immediate"], ["Delivery", ""]],
@@ -117,10 +124,23 @@ export function nextNumber(previous) {
   return match ? match[1] + String(Number(match[2]) + 1).padStart(match[2].length, "0") : "";
 }
 
+// The financial year starts in April, and so does a new series:
+// "VE/26-27/045" -> "VE/27-28/001". Null when the year hasn't changed or the
+// number doesn't have one.
+function newYearNumber(previous, date) {
+  const match = /^(.*?)(\d{2})-(\d{2})(\D.*?)(\d+)$/.exec(previous ?? "");
+  if (!match || (Number(match[2]) + 1) % 100 !== Number(match[3])) return null;
+  const [year, month] = date.split("-").map(Number);
+  const start = (month < 4 ? year - 1 : year) % 100;
+  const pad = (n, length) => String(n).padStart(length, "0");
+  return start > Number(match[2]) ? `${match[1]}${pad(start, 2)}-${pad((start + 1) % 100, 2)}${match[4]}${pad(1, match[5].length)}` : null;
+}
+
 // The number after the last one used for this kind of document, skipping any
 // already taken (an old invoice saved again is newest in the list).
-export function suggestNumber(type, saved) {
-  let number = nextNumber(saved.find((item) => item.type === type && item.number)?.number);
+export function suggestNumber(type, saved, date = today()) {
+  const last = saved.find((item) => item.type === type && item.number)?.number;
+  let number = newYearNumber(last, date) ?? nextNumber(last);
   while (number && saved.some((item) => item.type === type && item.number === number)) number = nextNumber(number);
   return number;
 }
@@ -179,10 +199,12 @@ export function paperData(invoice, business) {
     date: showDate(invoice.date),
     seller: {
       ...business,
+      gstin: tidyCode(business.gstin),
+      pan: tidyCode(business.pan),
       contact: [business.phone && `Mobile: ${business.phone}`, business.email && `Email: ${business.email}`, business.website].filter(Boolean).join("\u00a0\u00a0 | \u00a0\u00a0"),
     },
     buyerLabel: invoice.type === "Tax Invoice" ? "Bill to" : "To,",
-    buyer: customer,
+    buyer: { ...customer, gstin: tidyCode(customer.gstin) },
     terms: [
       [dueLabel(invoice.type), showDate(invoice.due)],
       ...invoice.terms,
@@ -212,15 +234,15 @@ export function paperData(invoice, business) {
 }
 
 export const fileName = (invoice) =>
-  [invoice.number, invoice.customer.name, showDate(invoice.date), invoice.type].filter(Boolean).join(" ").replace(/[^\p{L}\p{M}\p{N} .&()-]+/gu, "-").slice(0, 120);
+  [invoice.number, invoice.customer.name, showDate(invoice.date), invoice.type].filter(Boolean).map(clean).join(" ").replace(/[^\p{L}\p{M}\p{N} .&()-]+/gu, "-").slice(0, 120);
 
 // The first two digits of a GSTIN are the state.
 const STATES = {
   "01": "Jammu and Kashmir", "02": "Himachal Pradesh", "03": "Punjab", "04": "Chandigarh", "05": "Uttarakhand", "06": "Haryana", "07": "Delhi", "08": "Rajasthan", "09": "Uttar Pradesh",
   10: "Bihar", 11: "Sikkim", 12: "Arunachal Pradesh", 13: "Nagaland", 14: "Manipur", 15: "Mizoram", 16: "Tripura", 17: "Meghalaya", 18: "Assam", 19: "West Bengal", 20: "Jharkhand", 21: "Odisha", 22: "Chhattisgarh", 23: "Madhya Pradesh", 24: "Gujarat", 26: "Dadra and Nagar Haveli and Daman and Diu", 27: "Maharashtra", 29: "Karnataka", 30: "Goa", 31: "Lakshadweep", 32: "Kerala", 33: "Tamil Nadu", 34: "Puducherry", 35: "Andaman and Nicobar Islands", 36: "Telangana", 37: "Andhra Pradesh", 38: "Ladakh",
 };
-const stateOf = (gstin) => (validGstin(gstin) ? STATES[gstin.trim().slice(0, 2)] : undefined);
-export const validGstin = (gstin) => /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/i.test(gstin.trim());
+const stateOf = (gstin) => (validGstin(gstin) ? STATES[tidyCode(gstin).slice(0, 2)] : undefined);
+export const validGstin = (gstin) => /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(tidyCode(gstin));
 
 // The tax the customer's GSTIN points to, when it differs from what's chosen:
 // IGST for another state, CGST + SGST for ours. Null when there's nothing to say.
@@ -242,13 +264,17 @@ export const nextReferences = (references, business) =>
 
 // --- Remembering items ------------------------------------------------------
 
-const itemKey = (line) => line.uid ?? line.description.trim().toLowerCase();
+// By name rather than by product, because the name says which size or colour,
+// and those don't cost the same.
+const itemKey = (line) => line.description.trim().toLowerCase();
 
 // Every item on earlier invoices, newest first, at the price it was sold for.
 export function remembered(invoices) {
   const items = new Map();
   for (const line of invoices.flatMap((invoice) => invoice.lines)) {
-    if (line.description.trim() && !items.has(itemKey(line))) items.set(itemKey(line), { ...line, price: unitPrice(line) ? String(unitPrice(line)) : "", percent: "", direction: "up" });
+    const known = items.get(itemKey(line));
+    // An unfinished line without a price doesn't hide the last real one.
+    if (line.description.trim() && (!known || (!known.price && unitPrice(line)))) items.set(itemKey(line), { ...line, price: unitPrice(line) ? String(unitPrice(line)) : "", percent: "", direction: "up" });
   }
   return items;
 }
@@ -258,6 +284,14 @@ export function recall(line, items) {
   const last = items.get(itemKey(line));
   if (!last) return line;
   return { ...line, price: line.price || last.price, hsn: line.hsn || last.hsn, code: line.code || last.code, unit: line.unit === "NOS" ? last.unit : line.unit };
+}
+
+// Another size or colour of the same product. A price that was filled in for the
+// old one is dropped unless this one has been sold before too.
+export function withOption(line, option, items) {
+  const last = items.get(itemKey(option));
+  const filledIn = line.price === items.get(itemKey(line))?.price;
+  return { ...line, ...option, price: last?.price || (filledIn ? "" : line.price), hsn: line.hsn || last?.hsn || "" };
 }
 
 // --- Pasting a list ---------------------------------------------------------
@@ -306,7 +340,7 @@ function fromSentence(line) {
 
 // A list copied from WhatsApp, an email or Excel, as invoice lines.
 export const parseList = (text) =>
-  text.split(/\r?\n/).filter((line) => line.trim()).map((line) => (line.includes("\t") ? fromCells(line.split("\t").map((cell) => cell.trim())) : fromSentence(line))).filter(Boolean).map((fields) => blankLine(fields));
+  clean(text).split(/\r?\n/).filter((line) => line.trim()).map((line) => (line.includes("\t") ? fromCells(line.split("\t").map((cell) => cell.trim())) : fromSentence(line))).filter(Boolean).map((fields) => blankLine(fields));
 
 // --- Backup -----------------------------------------------------------------
 
