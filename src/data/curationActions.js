@@ -6,7 +6,9 @@ export function updateCuration(current, action) {
   // Price overrides for scraped products. Only written back when non-empty so
   // an untouched curation.json keeps its original two-key shape.
   const prices = { ...(current.prices ?? {}) };
-  const out = () => (Object.keys(prices).length ? { removed, removedImages, prices } : { removed, removedImages });
+  // The shop's own photos for scraped products, set in adminActions.js.
+  const { photos } = current;
+  const out = () => ({ removed, removedImages, ...(photos ? { photos } : {}), ...(Object.keys(prices).length ? { prices } : {}) });
 
   if (action.type === "remove") {
     if (!Array.isArray(action.items) || action.items.length > 2000 ||

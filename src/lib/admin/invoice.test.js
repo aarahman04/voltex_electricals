@@ -121,6 +121,20 @@ assert.equal(withOption(small, { description: "Fan - 1200", code: "" }, sizes).p
 assert.equal(withOption(small, { description: "Fan - 900", code: "" }, sizes).price, "");
 assert.equal(withOption({ ...small, price: "999" }, { description: "Fan - 900", code: "" }, sizes).price, "999");
 
+// The brand's own prices fill the box, per option, until the shop sets one.
+const priced = { uid: "b--fan", brand: "B", title: "Fan", variants: [{ sku: "1", price: 1500, options: { Size: "600" } }, { sku: "2", price: 2500, options: { Size: "1200" } }] };
+const brandLine = productLine(priced, null);
+assert.equal(brandLine.price, "1500");
+assert.equal(withOption(brandLine, brandLine.options[1], new Map()).price, "2500");
+assert.equal(withOption({ ...brandLine, price: "1400" }, brandLine.options[1], new Map()).price, "1400");
+// What the shop charged last time beats the brand's price, but not its own set price.
+const charged = new Map([["b fan - 600", { ...brandLine, price: "1350" }]]);
+assert.equal(recall(brandLine, charged).price, "1350");
+assert.equal(recall(productLine(priced, 999), charged).price, "999");
+assert.deepEqual(productLine(priced, 999).options.map((o) => o.price), ["999", "999"]);
+assert.equal(productLine({ uid: "b--x", brand: "B", title: "X", listPrice: 80, variants: [{ price: 0 }] }, null).price, "80");
+assert.equal(productLine({ uid: "b--x", brand: "B", title: "X", variants: [] }, null).price, "");
+
 // Invoices and details stored by the first version still open.
 const old = upgradeInvoice({ id: "x", type: "Invoice", date: "2026-12-01", customer: { name: "A", gstin: "" }, lines: [], notes: "Deliver Monday" });
 assert.equal(old.type, "Tax Invoice");

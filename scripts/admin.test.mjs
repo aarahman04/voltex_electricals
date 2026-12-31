@@ -113,6 +113,24 @@ test("price goes to the product for admin uids and to curation for scraped uids"
   assert.throws(() => applyAdminAction(own, { type: "price", uid: "havells--fan-1" }, deps()), /Invalid price/);
 });
 
+test("photos: the shop's own go to curation, survive other changes, and dropped files are deleted", () => {
+  const uid = "havells--fan";
+  const sha = (c) => ({ blobSha: c.repeat(40) });
+  const one = applyAdminAction(empty(), { type: "photos", uid, images: [sha("a"), sha("b")] }, deps());
+  const urls = one.curation.photos[uid];
+  assert.equal(urls.length, 2);
+  assert.deepEqual(one.files.add.map((f) => f.path), urls.map((url) => `public${url}`));
+  const priced = applyAdminAction(one, { type: "price", uid, price: 500 }, deps());
+  assert.deepEqual(priced.curation.photos[uid], urls);
+  const fewer = applyAdminAction(priced, { type: "photos", uid, images: [urls[1]] }, deps());
+  assert.deepEqual(fewer.curation.photos[uid], [urls[1]]);
+  assert.deepEqual(fewer.files.delete, [`public${urls[0]}`]);
+  assert.equal(fewer.curation.prices[uid], 500);
+  assert.equal(applyAdminAction(fewer, { type: "photos", uid, images: [] }, deps()).curation.photos, undefined);
+  assert.throws(() => applyAdminAction(fewer, { type: "photos", uid, images: ["/elsewhere.webp"] }, deps()), AdminInputError);
+  assert.throws(() => applyAdminAction(empty(), { type: "photos", uid: "admin--x", images: [sha("a")] }, deps()), AdminInputError);
+});
+
 test("curation actions keep existing prices", () => {
   const state = { ...empty(), curation: { removed: [], removedImages: {}, prices: { "a--b": 10 } } };
   const result = applyAdminAction(state, { type: "remove", items: [{ uid: "x--y", title: "Y" }] }, deps());

@@ -6,7 +6,10 @@ import { BRANDS } from "../../data/brands.js";
 // galleries aren't needed.
 export function adminCatalogue(state, scraped) {
   return [
-    ...scraped.filter((p) => !p.uid.startsWith("admin--")),
+    ...scraped.filter((p) => !p.uid.startsWith("admin--")).map((p) => {
+      const photos = state.curation?.photos?.[p.uid];
+      return photos && p.images.primary !== photos[0] ? { ...p, images: { ...p.images, primary: photos[0], gallery: [...new Set([...photos, ...(p.images.gallery ?? [p.images.primary])])] } } : p;
+    }),
     ...(state.products ?? []).map((p) => ({
       ...p,
       uid: `admin--${p.id}`,
@@ -21,3 +24,7 @@ export function adminCatalogue(state, scraped) {
 // Hand-added products carry their own price; scraped ones get theirs from curation.
 export const shopPrice = (state, product) =>
   product.uid.startsWith("admin--") ? product.price : state.curation?.prices?.[product.uid];
+
+// Where an invoice starts from: the shop's price, else the brand's own.
+export const startPrice = (state, product) =>
+  shopPrice(state, product) || (product.variants ?? []).find((v) => v.price > 0)?.price || product.listPrice || null;

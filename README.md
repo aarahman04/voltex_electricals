@@ -11,6 +11,10 @@ npm run dev
 
 `/admin` works locally through the Vite development server (`/__admin`, no login). Everything it changes is written to files: `Products/curation.json` (removals, photo clean-up, prices on scraped products), `Products/admin/products.json` and `taxonomy.json` (products added by hand) and `public/products/admin/` (their photos); the catalogue is regenerated immediately. Run `npm run build` and `npm run lint` before publishing. The API contract is in `docs/admin-api.md`.
 
+The admin has three sections. **Invoices** is where it opens. **Products** (`?tab=products`; the old `manage` and `remove` links go there) searches, prices, photographs, removes and restores everything on the website. **Add products** publishes new ones. Products added there can go on an invoice at once, before the website rebuilds.
+
+Prices scraped from the brands (about 700 products) fill the price boxes in the admin as a starting point and are never shown on the public site; only a price saved in the admin is. On an invoice the order is: website price, then the last price charged on that device, then the brand's. A product's own photos added under Products come before the brand's (`photos` in `Products/curation.json`), which helps when a photo on a manufacturer's site stops loading.
+
 ## Live admin setup
 
 In the Vercel project, set these **Production** environment variables:

@@ -32,6 +32,7 @@ export const catalogFull = Object.entries(modules)
         tags: raw.tags ?? [],
         variants: raw.variants ?? [],
         images: raw.images ?? {},
+        listPrice: raw.priceMin || null,
         sourceUrl: raw.sourceUrl,
         description: raw.description ?? "",
         specs: raw.specs ?? [],

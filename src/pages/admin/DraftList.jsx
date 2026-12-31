@@ -2,7 +2,7 @@ import Photo from "./Photo.jsx";
 
 export default function DraftList({ drafts, busy, onChange, onEdit, onDuplicate, onRemove }) {
   return <section className="admin-drafts plate" aria-label="Draft list"><div>
-    <div className="admin-section-heading"><div><p className="spec">Review before publishing</p><h2 className="nameplate">Your list <span>{drafts.length}</span></h2></div></div>
+    <div className="admin-section-heading"><div><h2 className="nameplate">Your list <span>{drafts.length}</span></h2></div></div>
     <p className="admin-muted">Saved on this device. Finish the names, then publish together.</p>
     {!drafts.length && <div className="admin-empty"><span aria-hidden="true">＋</span><h3>Your next product starts with a photo</h3><p>Add a product and it will appear here for a final check.</p></div>}
     <div className="admin-draft-list">{drafts.map((draft, index) => <article className="admin-draft" key={draft.key}>

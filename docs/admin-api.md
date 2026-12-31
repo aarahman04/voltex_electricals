@@ -113,6 +113,14 @@ Field rules (violations are `400 {"error": "..."}`):
 ```
 `price` is required (`null` clears). For an `admin--…` uid it edits the admin product; for any other uid it is stored in `curation.prices` (applied by the ETL on rebuild). Use this for Manage's inline price box; it works for every row. `400 "Invalid price: whole rupees from 1 to 10,000,000"` otherwise.
 
+### `photos`: the shop's own photos for a scraped product
+
+```json
+{ "type": "photos", "uid": "havells--fan-1", "images": ["/products/admin/k3f9a1-x1y2z3.webp", { "blobSha": "5a1c0e7b..." }] }
+```
+
+`images` is the complete new list, as in `update`; `[]` clears it. They show before the brand's photos and are stored under `photos` in `Products/curation.json`. Admin products (`admin--…`) use `update` instead.
+
 ### `remove` / `restore` / `images`: unchanged from /curate
 ```json
 { "type": "remove", "items": [{ "uid": "havells--fan-1", "title": "Havells Fan" }] }   // ≤ 2000 items

@@ -5,6 +5,8 @@ import { resizeImage } from "../../lib/admin/resizeImage.js";
 import { productFields } from "../../lib/admin/product.js";
 import Photo from "./Photo.jsx";
 
+const COMPUTER = window.matchMedia("(pointer: fine)").matches;
+
 // Photos already on the site are URLs, so only fresh ones have a size to show.
 const fileSize = (bytes) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
@@ -71,7 +73,7 @@ export default function ProductForm({ value, onChange, taxonomy, onSubmit, submi
     <fieldset disabled={disabled}>
       <legend className="sr-only">Product details</legend>
       <section className="admin-photos">
-        <label className="admin-photo-picker"><span className="admin-camera" aria-hidden="true">＋</span><strong>Take photo / choose photos</strong><span>Main photo first · up to 12 photos</span><input type="file" accept="image/*" capture="environment" multiple aria-label="Take photo / choose photos" onChange={choosePhotos} /></label>
+        <label className="admin-photo-picker"><span className="admin-camera" aria-hidden="true">＋</span><strong>Add photos</strong><span>{COMPUTER ? "Click to choose, or drop photos here" : "Take a photo or choose from your phone"} · up to 12, main photo first</span><input type="file" accept="image/*" multiple aria-label="Add photos" onChange={choosePhotos} /></label>
         {preparing && <p role="status" className="admin-banner">Preparing photos…</p>}
         {value.images.length > 0 && <div className="admin-photo-list">{value.images.map((photo, index) => <div className="admin-photo-card" key={index}>
           <div className="admin-photo"><Photo photo={photo} /></div><span className="spec">{index === 0 ? "Main photo" : `Photo ${index + 1}`}{photo instanceof Blob && <><br />{fileSize(photo.size)}</>}</span>
@@ -87,7 +89,7 @@ export default function ProductForm({ value, onChange, taxonomy, onSubmit, submi
         </div>
         {newCategory && <label>New category name<input required maxLength={60} pattern="[A-Za-z0-9][A-Za-z0-9 &'\(\),.+\-]*" value={value.category} onChange={(e) => onChange({ ...value, category: e.target.value, subcategory: "" })} /></label>}
         {newType && <label>New type name<input required maxLength={60} pattern="[A-Za-z0-9][A-Za-z0-9 &'\(\),.+\-]*" value={value.subcategory} onChange={(e) => change("subcategory", e.target.value)} /></label>}
-        {onBulk && <div className="admin-bulk"><label className="admin-button">Bulk photos<input type="file" accept="image/*" capture="environment" multiple aria-label="Bulk photos" onChange={(e) => choosePhotos(e, true)} /></label><p>One product per photo. Uses the brand, category and type above; add names in your list.</p></div>}
+        {onBulk && <div className="admin-bulk"><label className="admin-button">Many products at once<input type="file" accept="image/*" multiple aria-label="Bulk photos" onChange={(e) => choosePhotos(e, true)} /></label><p>Choose many photos and each one becomes a product, with the brand, category and type above. Add the names in your list.</p></div>}
         <details className="admin-optional"><summary>Optional details <span>Price, colour & more</span></summary><div className="admin-fields">
           <label>Price in ₹ <span className="admin-muted">optional</span><input type="number" inputMode="numeric" min={1} max={10000000} step={1} value={value.price ?? ""} placeholder="Whole rupees" onChange={(e) => change("price", e.target.value)} /></label>
           <div className="admin-field-pair"><label>Colour<input value={value.color || ""} maxLength={80} onChange={(e) => change("color", e.target.value)} /></label><label>Model code<input value={value.model || ""} maxLength={80} onChange={(e) => change("model", e.target.value)} /></label></div>

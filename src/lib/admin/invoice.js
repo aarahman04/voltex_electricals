@@ -84,20 +84,22 @@ export const upgradeBusiness = (stored) =>
   "email" in stored ? { ...BUSINESS, ...stored } : { ...BUSINESS, ...Object.fromEntries(Object.entries(stored).filter(([, value]) => value)) };
 
 // A product from the admin catalogue as an invoice row. `price` is the shop
-// price, or null when none is set.
+// price, which covers every option; without one each option has the brand's own.
 export function productLine(product, price) {
   const brand = product.brand === "No brand" || product.title.toLowerCase().startsWith(product.brand.toLowerCase()) ? "" : `${product.brand} `;
   const title = `${brand}${product.title}`;
   const options = (product.variants ?? []).map((v) => {
     const label = Object.values(v.options ?? {}).filter((value) => value && value !== "Default Title").join(" / ");
-    return { label, description: label ? `${title} - ${label}` : title, code: v.sku || "" };
+    return { label, description: label ? `${title} - ${label}` : title, code: v.sku || "", price: String(price || v.price || product.listPrice || "") };
   });
   return blankLine({
     uid: product.uid,
     options: options.length > 1 ? options : [],
     description: options[0]?.description ?? title,
     code: options[0]?.code ?? "",
-    price: price ? String(price) : "",
+    price: options[0]?.price ?? String(price || product.listPrice || ""),
+    // Only the brand's price: whatever the shop charged last time is better.
+    ...(price ? {} : { brandPrice: true }),
   });
 }
 
@@ -283,15 +285,16 @@ export function remembered(invoices) {
 export function recall(line, items) {
   const last = items.get(itemKey(line));
   if (!last) return line;
-  return { ...line, price: line.price || last.price, hsn: line.hsn || last.hsn, code: line.code || last.code, unit: line.unit === "NOS" ? last.unit : line.unit };
+  return { ...line, price: (line.brandPrice && last.price) || line.price || last.price, hsn: line.hsn || last.hsn, code: line.code || last.code, unit: line.unit === "NOS" ? last.unit : line.unit };
 }
 
 // Another size or colour of the same product. A price that was filled in for the
-// old one is dropped unless this one has been sold before too.
+// old one makes way for this one's; a price typed by hand stays.
 export function withOption(line, option, items) {
   const last = items.get(itemKey(option));
-  const filledIn = line.price === items.get(itemKey(line))?.price;
-  return { ...line, ...option, price: last?.price || (filledIn ? "" : line.price), hsn: line.hsn || last?.hsn || "" };
+  const before = line.options.find((o) => o.description === line.description);
+  const filledIn = !line.price || line.price === before?.price || line.price === items.get(itemKey(line))?.price;
+  return { ...line, description: option.description, code: option.code, price: filledIn ? (line.brandPrice && last?.price) || option.price || last?.price || "" : line.price, hsn: line.hsn || last?.hsn || "" };
 }
 
 // --- Pasting a list ---------------------------------------------------------

@@ -31,10 +31,11 @@ function loadCuration() {
     return {
       removed: new Set((raw.removed ?? []).map((r) => r.uid)),
       removedImages: raw.removedImages ?? {},
+      photos: raw.photos ?? {},
       prices: raw.prices ?? {},
     };
   } catch {
-    return { removed: new Set(), removedImages: {}, prices: {} };
+    return { removed: new Set(), removedImages: {}, photos: {}, prices: {} };
   }
 }
 
@@ -1054,6 +1055,12 @@ for (const brand of BRANDS) {
       const gallery = (p.images.gallery ?? []).filter((url) => !removedImages.includes(url));
       p.images = { primary: gallery[0] ?? null, gallery };
     }
+    // The shop's own photos, added in /admin, come first.
+    const photos = curation.photos[uid];
+    if (photos) {
+      seenCurationUids.add(uid);
+      p.images = { primary: photos[0], gallery: [...photos, ...(p.images.gallery ?? [p.images.primary]).filter(Boolean)] };
+    }
     curated.push(p);
   }
   if (curatedOut) { report.push(`  curated out: ${curatedOut} product(s) removed via /admin`); curatedOutTotal += curatedOut; }
@@ -1088,6 +1095,9 @@ for (const brand of BRANDS) {
         ...(p.images?.width ? { width: p.images.width, height: p.images.height } : {}),
       },
       ...(p.price ? { price: p.price } : {}),
+      // Some brands list one price for the product, not one per variant. Only
+      // the invoice reads it; the storefront shows `price` alone.
+      ...(p.priceMin && !p.variants?.some((v) => v.price) ? { listPrice: p.priceMin } : {}),
       ...(p.styledRoom ? { styledRoom: true } : {}),
     }));
     writeFileSync(join(OUT, brand.slug, `${filename}.lite.json`), JSON.stringify(lite, null, 1));
@@ -1096,7 +1106,7 @@ for (const brand of BRANDS) {
   publishedTotal += curated.length;
 }
 
-const staleCurationUids = [...curation.removed, ...Object.keys(curation.removedImages), ...Object.keys(curation.prices)]
+const staleCurationUids = [...curation.removed, ...Object.keys(curation.removedImages), ...Object.keys(curation.photos), ...Object.keys(curation.prices)]
   .filter((uid) => !seenCurationUids.has(uid));
 
 writeFileSync(join(OUT, "_parked.json"), JSON.stringify(allParked, null, 1));

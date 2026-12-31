@@ -230,6 +230,18 @@ export function applyAdminAction(state, action, deps = {}) {
     const value = price(action.price);
     updateProduct(action.uid.slice(ADMIN_UID_PREFIX.length), (old) => ({ ...old, price: value }));
     message = "Admin: update price";
+  } else if (action.type === "photos") {
+    // The shop's own photos for a product that came with the brand's data.
+    if (typeof action.uid !== "string" || !action.uid || action.uid.length > 512 || action.uid.startsWith(ADMIN_UID_PREFIX)) throw new AdminInputError("Invalid product");
+    const photos = { ...curation.photos };
+    const old = photos[action.uid] ?? [];
+    const next = action.images?.length === 0 ? [] : resolveImages(newId(), cleanImages(action.images, old));
+    for (const url of old) if (!next.includes(url)) files.delete.push(repoPath(url));
+    if (next.length) photos[action.uid] = next;
+    else delete photos[action.uid];
+    curation = { ...curation, photos };
+    if (!Object.keys(photos).length) delete curation.photos;
+    message = "Admin: update product photos";
   } else if (["remove", "restore", "images", "price"].includes(action.type)) {
     curation = updateCuration(curation, action);
     message = {

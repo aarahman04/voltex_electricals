@@ -4,8 +4,10 @@ import { TYPES, blankLine, closing, dueLabel, introduction, lineAmount, makeBack
 import InvoicePreview from "./InvoicePreview.jsx";
 import PaperView from "./PaperView.jsx";
 import PasteList from "./PasteList.jsx";
+import QuickAdd from "./QuickAdd.jsx";
 import ProductPicker from "./ProductPicker.jsx";
 import Sheet from "./Sheet.jsx";
+import { isCommand, keyName } from "../../lib/admin/keys.js";
 import { useConfirm } from "./useConfirm.jsx";
 
 const Amount = (props) => <input type="number" inputMode="decimal" min={0} step="any" {...props} />;
@@ -19,9 +21,9 @@ function PercentControl({ direction, percent, onChange, name }) {
   </div>;
 }
 
-function Quantity({ line, name, change }) {
+function Quantity({ line, name, change, cell }) {
   const step = (by) => change({ qty: String(Math.max(0, Math.round(((Number(line.qty) || 0) + by) * 1000) / 1000)) });
-  return <div className="invoice-qty"><button type="button" aria-label={`One less, ${name}`} onClick={() => step(-1)}>−</button><Amount aria-label={`Quantity, ${name}`} value={line.qty} onFocus={(e) => e.target.select()} onChange={(e) => change({ qty: e.target.value })} /><button type="button" aria-label={`One more, ${name}`} onClick={() => step(1)}>+</button></div>;
+  return <div className="invoice-qty"><button type="button" aria-label={`One less, ${name}`} onClick={() => step(-1)}>−</button><Amount data-cell={cell} aria-label={`Quantity, ${name}`} value={line.qty} onFocus={(e) => e.target.select()} onChange={(e) => change({ qty: e.target.value })} /><button type="button" aria-label={`One more, ${name}`} onClick={() => step(1)}>+</button></div>;
 }
 
 function OptionSelect({ line, choose }) {
@@ -30,14 +32,14 @@ function OptionSelect({ line, choose }) {
 
 // Quantity and price are the two things every item needs, so they're on the
 // row. Everything else about it is one tap away.
-function Row({ line, index, change, choose, onEdit }) {
+function Row({ line, index, change, choose, onEdit, onRemove }) {
   const name = line.description || `item ${index + 1}`;
   const percent = Number(line.percent);
   return <li className="invoice-row">
     <button type="button" className="invoice-row-name" aria-label={`Edit ${name}`} onClick={onEdit}><span>{index + 1}.</span><strong data-missing={!line.description.trim() || undefined}>{line.description || "No name yet"}</strong><span className="invoice-edit">Edit</span></button>
     <OptionSelect line={line} choose={choose} />
-    <div className="invoice-row-numbers"><Quantity line={line} name={name} change={change} /><span aria-hidden="true">×</span><label className="invoice-price">₹<Amount aria-label={`Unit price, ${name}`} placeholder="Price" data-missing={!(Number(line.price) > 0)} value={line.price} onChange={(e) => change({ price: e.target.value })} /></label></div>
-    <div className="invoice-row-total"><button type="button" className="admin-chip" onClick={onEdit}>{percent > 0 ? `${line.direction === "up" ? "+" : "−"}${percent}% · ₹${money(unitPrice(line))} each` : "+/− %"}</button><strong>₹{money(lineAmount(line))}</strong></div>
+    <div className="invoice-row-numbers"><Quantity line={line} name={name} change={change} cell={`qty-${index}`} /><span aria-hidden="true">×</span><label className="invoice-price">₹<Amount data-cell={`price-${index}`} onFocus={(e) => e.target.select()} aria-label={`Unit price, ${name}`} placeholder="Price" data-missing={!(Number(line.price) > 0)} value={line.price} onChange={(e) => change({ price: e.target.value })} /></label></div>
+    <div className="invoice-row-total"><button type="button" className="admin-chip" onClick={onEdit}>{percent > 0 ? `${line.direction === "up" ? "+" : "−"}${percent}% · ₹${money(unitPrice(line))} each` : "+/− %"}</button><strong>₹{money(lineAmount(line))}</strong><button type="button" className="invoice-row-remove" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}>×</button></div>
   </li>;
 }
 
@@ -228,6 +230,43 @@ export default function Invoice({ state, bill }) {
     target.current = `invoice-${part}`;
     requestAnimationFrame(goToTarget);
   }
+  // Like a spreadsheet: Enter goes from quantity to price to the next product,
+  // and the arrow keys go up and down the column.
+  function onCellKey(event) {
+    const [column, row] = event.target.dataset.cell?.split("-") ?? [];
+    if (!column || event.nativeEvent.isComposing) return;
+    const cell = (name) => document.querySelector(`[data-cell="${name}"]`);
+    const next = {
+      Enter: () => (column === "qty" ? cell(`price-${row}`) : document.querySelector("[data-quick-search]")),
+      ArrowDown: () => cell(`${column}-${Number(row) + 1}`),
+      ArrowUp: () => cell(`${column}-${Number(row) - 1}`),
+    }[event.key];
+    if (!next) return;
+    // Arrow keys would otherwise change the number.
+    event.preventDefault();
+    next()?.focus();
+  }
+  // A product that's already on the invoice only had its quantity raised.
+  function onAdded(line) {
+    const index = line.uid ? lines.findIndex((item) => item.uid === line.uid) : -1;
+    nextCell.current = `qty-${index === -1 ? lines.length : index}`;
+  }
+  const nextCell = useRef(null);
+  useEffect(() => {
+    const cell = nextCell.current && document.querySelector(`[data-cell="${nextCell.current}"]`);
+    if (!cell) return;
+    nextCell.current = null;
+    cell.focus();
+    cell.scrollIntoView({ block: "nearest" });
+  });
+  const printing = useRef(null);
+  useEffect(() => { printing.current = view === "edit" && lines.length > 0 && !sheet && preview; });
+  useEffect(() => {
+    // Ctrl P or ⌘P checks the invoice first, and names the file properly.
+    const onPrint = (event) => { if (isCommand(event, "p") && printing.current) { event.preventDefault(); printing.current(); } };
+    window.addEventListener("keydown", onPrint);
+    return () => window.removeEventListener("keydown", onPrint);
+  }, []);
   async function preview() {
     const problems = [incomplete > 0 && `${incomplete} ${incomplete === 1 ? "item has" : "items have"} no name, quantity or price.`, missing.length > 0 && `Missing: ${missing.join(", ")}.`].filter(Boolean);
     if (problems.length && !await askConfirm(`${problems.join(" ")} Continue anyway?`)) return;
@@ -251,9 +290,11 @@ export default function Invoice({ state, bill }) {
           <Customer key={invoice.id} bill={bill} />
         </div>
         <section><div className="invoice-items-head"><h2>Items <span>{lines.length}</span></h2></div>
-          <ol className="invoice-rows">{lines.map((line, index) => <Row key={line.id} line={line} index={index} change={changeLine(line.id)} choose={choose(line.id)} onEdit={() => setEditing(line.id)} />)}</ol>
-          {!lines.length && <p className="invoice-none">No items yet. Search your products, paste the customer’s list, or type your own.</p>}
-          <div className="invoice-add"><button className="switch-btn" onClick={() => setSheet("picker")}>+ Add products</button><button className="admin-button" onClick={() => setSheet("paste")}>Paste a list</button><button className="admin-button" onClick={() => typeItem()}>+ Type an item</button></div>
+          {lines.length > 0 && <div className="invoice-columns" aria-hidden="true"><span>Item</span><span>Quantity</span><span>Unit price</span><span>Amount</span></div>}
+          <ol className="invoice-rows" onKeyDown={onCellKey}>{lines.map((line, index) => <Row key={line.id} line={line} index={index} change={changeLine(line.id)} choose={choose(line.id)} onEdit={() => setEditing(line.id)} onRemove={() => removeLine(line)} />)}</ol>
+          {wide && <QuickAdd state={state} bill={bill} onAdded={onAdded} />}
+          {!lines.length && <p className="invoice-none">No items yet. {wide ? "Type a product name below to add the first one." : "Search your products, paste the customer’s list, or type your own."}</p>}
+          <div className="invoice-add"><button className={wide ? "admin-button" : "switch-btn"} onClick={() => setSheet("picker")}>{wide ? "Browse all products" : "+ Add products"}</button><button className="admin-button" onClick={() => setSheet("paste")}>Paste a list</button><button className="admin-button" onClick={() => typeItem()}>+ Type an item</button></div>
           {lines.length > 1 && <details className="admin-optional"><summary>Change every price by %</summary><form className="invoice-all" onSubmit={(e) => { e.preventDefault(); setLines((items) => items.map((line) => ({ ...line, ...all }))); setStatus(Number(all.percent) > 0 ? `All prices ${all.direction === "up" ? "up" : "down"} ${all.percent}%` : "Percentages cleared"); }}><PercentControl name="all items" {...all} onChange={(fields) => setAll({ ...all, ...fields })} /><button className="admin-button">Apply to all</button></form></details>}
         </section>
         <div>
@@ -282,7 +323,7 @@ export default function Invoice({ state, bill }) {
       {wide && <aside className="invoice-live" aria-label="The invoice as it will print">{sheet !== "preview" && <PaperView invoice={invoice} business={business} onPick={pick} />}</aside>}</div>
     </>}
     {view === "edit" && <div className="admin-bottom-action invoice-bar"><div><strong className="invoice-bar-total">₹{money(sums.total)}</strong>{undo ? <button type="button" className="invoice-undo" onClick={() => { setLines((items) => items.toSpliced(undo.index, 0, undo.line)); setUndo(null); }}>Item removed. Undo</button> : <span role="status" className="admin-muted">{incomplete ? `${incomplete} to complete` : status || (lines.length || customer.name ? "Saved" : "")}</span>}</div>
-      {!wide && step < 2 ? <button className="switch-btn" onClick={() => goTo(step + 1)}>Next: {STEPS[step + 1].toLowerCase()}</button> : <button className="switch-btn" disabled={!lines.length} onClick={preview}>Check and send</button>}</div>}
+      {!wide && step < 2 ? <button className="switch-btn" onClick={() => goTo(step + 1)}>Next: {STEPS[step + 1].toLowerCase()}</button> : <button className="switch-btn" disabled={!lines.length} onClick={preview}>Check and send{wide && <kbd aria-hidden="true">{keyName("P")}</kbd>}</button>}</div>}
     {sheet === "picker" && <ProductPicker state={state} bill={bill} onCustom={typeItem} onClose={close} />}
     {sheet === "paste" && <PasteList bill={bill} onClose={close} />}
     {sheet === "business" && <BusinessSheet business={business} setBusiness={bill.setBusiness} onClose={close} />}

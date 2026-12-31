@@ -66,7 +66,7 @@ export default function AddProducts({ state, save, setShellBusy }) {
   if (!loaded) return <div><p role={storageError ? "alert" : "status"}>{storageError || "Loading saved drafts…"}</p>{storageError && <button className="admin-button" onClick={() => window.location.reload()}>Try again</button>}</div>;
   return <>
     {confirmation}
-    <div className="admin-page-heading"><p className="spec">From the godown to the catalogue</p><h1 className="nameplate">Add products</h1><p>Take a photo, add the details, then review your list.</p></div>
+    <div className="page-top"><h1 className="nameplate">Add products</h1><p className="admin-muted">Fill in a product, add it to your list, then publish. It can go on an invoice straight away.</p></div>
     {storageError && <p role="alert" className="admin-banner admin-error">{storageError}</p>}
     {error && <p role="alert" className="admin-banner admin-error">{error} Your drafts are still in the list.</p>}
     {status && <p role="status" className="admin-banner admin-success">{status}</p>}
