@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BUSINESS, blankInvoice, blankLine, nextReferences, recall, remembered, suggestNumber, today, upgradeBusiness, upgradeInvoice } from "./invoice.js";
+import { BUSINESS, blankInvoice, blankLine, nextReferences, recall, remembered, sameName, suggestNumber, today, upgradeBusiness, upgradeInvoice } from "./invoice.js";
 
 // Invoices hold customer details, and the repository behind /api/admin is
 // public, so they stay in this browser and are never sent to that API.
@@ -8,6 +8,7 @@ const OTHERS = "voltex-admin:invoices";
 const SELLER = "voltex-admin:invoice-business";
 // Numbers of bills that were sent and then deleted: the customer still has them.
 const USED = "voltex-admin:invoice-numbers-used";
+const CUSTOMERS = "voltex-admin:customers";
 
 function read(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
@@ -59,6 +60,7 @@ export function useInvoice() {
   const [stored, setStored, storedFailed] = useStored(OTHERS, [], upgradeList);
   const [business, setBusiness, businessFailed] = useStored(SELLER, BUSINESS, upgradeBusiness);
   const [used, setUsed] = useStored(USED, [], keep);
+  const [customers, setCustomers, customersFailed] = useStored(CUSTOMERS, [], keep);
   const others = useMemo(() => stored.filter((item) => item.id !== invoice.id), [stored, invoice.id]);
   const items = useMemo(() => remembered(others), [others]);
   const saved = hasContent(invoice) ? [invoice, ...others] : others;
@@ -79,7 +81,10 @@ export function useInvoice() {
   };
   return {
     invoice, saved, others, items, business, setBusiness, patch, setLines,
-    failed: invoiceFailed || storedFailed || businessFailed,
+    failed: invoiceFailed || storedFailed || businessFailed || customersFailed,
+    customers,
+    saveCustomer: (customer) => setCustomers([customer, ...customers.filter((item) => !sameName(item, customer))]),
+    forgetCustomer: (customer) => setCustomers(customers.filter((item) => item !== customer)),
     countOf: (uid) => invoice.lines.filter((line) => line.uid === uid).reduce((sum, line) => sum + (Number(line.qty) || 0), 0),
     // Adding the same product again raises its quantity, like a cart.
     add: (line) => setLines((lines) => {
@@ -124,6 +129,7 @@ export function useInvoice() {
       if (ids.has(invoice.id)) setInvoice(added.find((item) => item.id === invoice.id));
       // Nothing on the open one yet: number it after the ones just brought in.
       else if (!hasContent(invoice)) setInvoice({ ...invoice, number: nextFor(invoice.type, [...added, ...others]) });
+      setCustomers([...customers, ...backup.customers.filter((item) => !customers.some((mine) => sameName(mine, item)))]);
       if (!saved.length) setBusiness(backup.business);
       return added.length;
     },

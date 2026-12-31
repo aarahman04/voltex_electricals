@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { TYPES, blankInvoice, blankLine, closing, dueLabel, introduction, isOurPerson, lineAmount, makeBackup, money, nextReferences, readBackup, showDate, taxAdvice, today, totals, unitPrice, validGstin, withOption, withPlace } from "../../lib/admin/invoice.js";
+import { HSN, UNITS } from "../../lib/admin/codes.js";
+import { TYPES, blankInvoice, blankLine, closing, introduction, isOurPerson, lineAmount, lineCode, lineHsn, makeBackup, money, nextReferences, readBackup, sameName, showDate, taxAdvice, today, totals, unitPrice, validGstin, withOption, withPlace } from "../../lib/admin/invoice.js";
 import { search } from "../../lib/search.js";
 import InvoicePreview from "./InvoicePreview.jsx";
 import PaperView from "./PaperView.jsx";
@@ -92,7 +93,7 @@ function Row({ line, index, change, choose, onEdit, onRemove }) {
   </li>;
 }
 
-function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onAnother, onClose }) {
+function ItemSheet({ line, index, count, change, choose, setLines, added, onRemove, onAnother, onClose }) {
   const name = line.description || `item ${index + 1}`;
   const field = (key) => ({ value: line[key], onChange: (e) => change({ [key]: e.target.value }) });
   const move = (by) => setLines((lines) => { const next = [...lines]; [next[index + by], next[index]] = [next[index], next[index + by]]; return next; });
@@ -101,9 +102,13 @@ function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onA
   useEffect(() => { if (!line.uid && !line.description) nameBox.current.focus(); }, []); // oxlint-disable-line react/exhaustive-deps
   const description = <label>{"Product name"}<textarea ref={nameBox} rows={2} placeholder="For example: 4 sqmm wire, red" {...field("description")} /></label>;
   const [named] = useState(Boolean(line.description.trim()));
+  const hsn = lineHsn(line);
+  const [typeHsn, setTypeHsn] = useState(false);
+  const ownHsn = typeHsn || (hsn !== "" && !HSN.some(([code]) => code === hsn));
   const percent = Number(line.percent);
   const price = Number(line.price) || 0;
-  return <Sheet title={line.uid || named ? "Edit product" : "Type it by hand"} onClose={onClose} footer={<><button className="admin-button admin-danger-text" onClick={onRemove}>Remove</button>{!line.uid && <button className="admin-button" onClick={onAnother}>+ Another</button>}<Done onClick={onClose} /></>}><div className="admin-fields item-screen">
+  return <Sheet title={line.uid || named ? "Edit product" : "Type it by hand"} onClose={onClose} footer={<><button className="admin-button admin-danger-text" onClick={onRemove}>Remove</button><button className="admin-button" onClick={onAnother}>+ Add another</button><Done onClick={onClose} /></>}><div className="admin-fields item-screen">
+    {added && <p role="status" className="admin-banner admin-success">Added {added}. Now the next one.</p>}
     {description}
     <OptionSelect line={line} choose={choose} />
     <div><span className="invoice-label">How many?</span><Quantity line={line} name={name} change={change} /></div>
@@ -116,8 +121,10 @@ function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onA
       <div><dt>How many</dt><dd>× {line.qty || 0}</dd></div>
       <div className="grand"><dt>Total</dt><dd>₹{money(lineAmount(line))}</dd></div>
     </dl>
-    <div className="invoice-two"><label>HSN code<input inputMode="numeric" {...field("hsn")} /></label><label>Item code<input {...field("code")} /></label></div>
-    <label>Counted in<input list="invoice-units" {...field("unit")} /></label>
+    <div className="invoice-two"><label>Counted in<select {...field("unit")}>{!UNITS.some(([unit]) => unit === line.unit) && <option>{line.unit}</option>}{UNITS.map(([unit, text]) => <option key={unit} value={unit}>{text} ({unit})</option>)}</select></label><label>Item code<input {...field("code")} value={lineCode(line)} /></label></div>
+    <label>HSN code<select value={ownHsn ? "own" : hsn} onChange={(e) => { setTypeHsn(e.target.value === "own"); if (e.target.value !== "own") change({ hsn: e.target.value }); }}><option value="">Choose what it is</option>{HSN.map(([code, text]) => <option key={code} value={code}>{text} ({code})</option>)}<option value="own">Type another code</option></select></label>
+    {ownHsn && <label>Type the HSN code<input inputMode="numeric" {...field("hsn")} value={hsn} /></label>}
+    <p className="admin-muted">The item code and HSN code fill in from the product name. Change them only if you need to.</p>
     <div className="admin-row-actions">{count > 1 && <><button className="admin-button" disabled={index === 0} onClick={() => move(-1)}>↑ Move up</button><button className="admin-button" disabled={index === count - 1} onClick={() => move(1)}>↓ Move down</button></>}<button className="admin-button" onClick={() => { setLines((lines) => lines.toSpliced(index + 1, 0, { ...line, id: blankLine().id })); onClose(); }}>Make a copy</button></div>
   </div></Sheet>;
 }
@@ -160,7 +167,6 @@ function Pairs({ pairs, onChange, addLabel }) {
 
 function TermsSheet({ invoice, patch, onClose }) {
   return <Sheet title="Terms and references" onClose={onClose} footer={<Done onClick={onClose} />}><div className="admin-fields">
-    <label>{dueLabel(invoice.type)}<input type="date" value={invoice.due} onChange={(e) => patch({ due: e.target.value })} /></label>
     <div><h3>Terms</h3><p className="admin-muted">GST rates are added by themselves.</p><Pairs pairs={invoice.terms} onChange={(terms) => patch({ terms })} addLabel="+ Add a term" /></div>
     <div><h3>References</h3><p className="admin-muted">Sales rep, place of supply, the customer’s PO.</p><Pairs pairs={invoice.references} onChange={(references) => patch({ references })} addLabel="+ Add a reference" /></div>
   </div></Sheet>;
@@ -178,30 +184,53 @@ function MessagesSheet({ invoice, business, patch, onClose }) {
 // where they can be renamed ("Project manager") or more added.
 function OurPerson({ invoice, patch, onMore }) {
   const rows = invoice.references;
-  return <section className="invoice-card" id="invoice-ours"><h2>Who is in charge from our side?</h2><div className="admin-fields">
+  return <section className="invoice-card" id="invoice-ours"><h2>Our person in charge</h2><div className="admin-fields">
     <div className="admin-field-pair">{rows.map(([label, value], index) => (label.trim() || value) && isOurPerson(label) && <label key={index}>{{ "Sales rep.": "Our person’s name", Mobile: "Our person’s phone" }[label] ?? label}<input autoComplete="off" type={/mobile|phone/i.test(label) ? "tel" : "text"} value={value} onChange={(e) => patch({ references: rows.with(index, [label, e.target.value]) })} /></label>)}</div>
+    <p className="admin-muted">Type this once. It stays on every new bill until you change it.</p>
     <button type="button" className="admin-button" onClick={onMore}>Change titles, PO number, place of supply</button>
   </div></section>;
 }
 
-function Customer({ bill, askConfirm }) {
-  const { invoice, patch, others } = bill;
+function Customer({ bill, onPick }) {
+  const { invoice, patch, customers } = bill;
   const { customer } = invoice;
   const field = (key) => ({ autoComplete: "off", value: customer[key], onChange: (e) => patch({ customer: { ...customer, [key]: e.target.value } }) });
-  // Customers from saved invoices, offered while the name is being typed.
-  const typed = customer.name.trim().toLowerCase();
-  const known = typed.length < 2 ? [] : [...new Map(others.map((item) => [item.customer.name.trim().toLowerCase(), item.customer]).reverse())]
-    .filter(([name, details]) => name.includes(typed) && JSON.stringify(details) !== JSON.stringify(customer)).slice(0, 3);
+  const known = customer.name.trim() && customers.find((item) => sameName(item, customer));
+  const same = known && Object.keys(customer).every((key) => customer[key] === known[key]);
   const gstin = customer.gstin.trim();
-  return <section className="invoice-card" id="invoice-customer"><h2>Who is it for?</h2><div className="admin-fields">
+  return <section className="invoice-card" id="invoice-customer"><h2>Customer details</h2><div className="admin-fields">
+    <button type="button" className="admin-button" onClick={onPick}>Choose a saved customer</button>
     <label>Customer or company name<input autoCapitalize="words" {...field("name")} /></label>
-    {known.length > 0 && <div className="admin-chips invoice-known">{known.map(([name, details]) => <button type="button" className="admin-chip" key={name} onClick={() => patch({ customer: details })}>Fill in {details.name}</button>)}</div>}
-    <div className="admin-field-pair"><label>Their person in charge<input autoCapitalize="words" {...field("person")} /></label><label>That person’s phone<input type="tel" {...field("phone")} /></label></div>
-    <label>Address<textarea rows={2} {...field("address")} /></label>
-    <div className="admin-field-pair"><label>GST number (GSTIN)<input autoCapitalize="characters" {...field("gstin")} />{gstin && !validGstin(gstin) && <span className="admin-muted">Not a full GSTIN yet: 15 letters and numbers.</span>}</label><label>Company phone, if different<input type="tel" {...field("office")} /></label></div>
-    <label>Ship to, if different<textarea rows={2} {...field("shipTo")} /></label>
-    {Object.values(customer).some(Boolean) && <button type="button" className="admin-button" onClick={async () => { if (await askConfirm("Clear this customer’s name, person, phone, address and PO number from this bill? Other bills keep theirs.", { yes: "Clear them", no: "Keep them" })) patch({ customer: blankInvoice().customer, references: nextReferences(invoice.references, bill.business) }); }}>Different customer? Clear these details</button>}
+    <div className="admin-field-pair"><label>Company phone<input type="tel" {...field("office")} /></label><label>GST number (GSTIN)<input autoCapitalize="characters" {...field("gstin")} />{gstin && !validGstin(gstin) && <span className="admin-muted">Not a full GSTIN yet: 15 letters and numbers.</span>}</label></div>
+    <label>Company address<textarea rows={2} {...field("address")} /></label>
+    <div className="admin-field-pair"><label>Person in charge<input autoCapitalize="words" {...field("person")} /></label><label>Person’s phone<input type="tel" {...field("phone")} /></label></div>
+    <label>Delivery address<textarea rows={2} {...field("shipTo")} /></label>
+    <button type="button" className="admin-button customer-save" disabled={!customer.name.trim() || same} onClick={() => bill.saveCustomer(customer)}>{same ? "Customer saved ✓" : known ? "Save the changes to this customer" : "Save this customer"}</button>
   </div></section>;
+}
+
+// The ones saved with the button, then anyone else billed before.
+function CustomerSheet({ bill, askConfirm, onClose }) {
+  const { invoice, patch, customers, others } = bill;
+  const [find, setFind] = useState("");
+  const billed = others.map((item) => item.customer).filter((item, index, all) => item.name.trim() && !customers.some((mine) => sameName(mine, item)) && all.findIndex((other) => sameName(other, item)) === index);
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const matching = (list) => list.filter((item) => words.every((word) => Object.values(item).join(" ").toLowerCase().includes(word)));
+  const groups = [["Saved customers", matching(customers)], ["From earlier bills", matching(billed)]].filter(([, list]) => list.length);
+  function pick(customer) {
+    // Someone else's PO number and state don't belong on this one's bill.
+    const moved = invoice.customer.name.trim() && !sameName(invoice.customer, customer);
+    patch({ customer: { ...blankInvoice().customer, ...customer }, ...(moved ? { references: nextReferences(invoice.references, bill.business) } : {}) });
+    onClose();
+  }
+  return <Sheet title="Choose a customer" onClose={onClose}>
+    {customers.length + billed.length > 0 && <Find label="Search by name or phone" value={find} onChange={setFind} />}
+    {!groups.length && <p className="admin-muted">{words.length ? "No customer matches that." : "No customers saved yet. Fill in their details and tap “Save this customer”, and they will be here next time."}</p>}
+    {groups.map(([title, list]) => <div key={title}><h3 className="spec invoice-pick-heading">{title}</h3><ul className="customer-list">{list.map((item) => <li key={item.name}>
+      <button type="button" onClick={() => pick(item)}><strong>{item.name}</strong><span className="admin-muted">{[item.person, item.phone || item.office, item.address.replace(/\n/g, ", ")].filter(Boolean).join(" · ")}</span></button>
+      {customers.includes(item) && <button type="button" className="admin-button" aria-label={`Remove ${item.name} from saved customers`} onClick={async () => { if (await askConfirm(`Remove ${item.name} from your saved customers? Their bills stay.`)) bill.forgetCustomer(item); }}>×</button>}
+    </li>)}</ul></div>)}
+  </Sheet>;
 }
 
 // Long enough that scrolling to find something gets tiring.
@@ -220,7 +249,7 @@ function Saved({ bill, onOpen, askConfirm }) {
   });
   const [message, setMessage] = useState("");
   function backUp() {
-    const url = URL.createObjectURL(new Blob([makeBackup(bill.saved, bill.business)], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([makeBackup(bill.saved, bill.business, bill.customers)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = `Voltex invoices ${today()}.json`;
@@ -242,7 +271,7 @@ function Saved({ bill, onOpen, askConfirm }) {
   return <>
     <div className="invoice-backup"><p className="admin-muted">Kept on this device only. Back up now and then, or to move them to another device.</p><div className="admin-row-actions"><button className="admin-button" disabled={!bill.saved.length} onClick={backUp}>Back up</button><label className="admin-button">Restore<input type="file" accept="application/json,.json" className="sr-only" onChange={restore} /></label></div>{message && <p role="status" className="admin-banner invoice-hint">{message}</p>}</div>
     {!bill.saved.length ? <div className="admin-empty plate"><div><h2>Nothing here yet</h2><p>Quotations and invoices are kept here by themselves.</p></div></div> : <>{bill.saved.length > LONG && <Find label="Find a bill: name, number, date" value={find} onChange={setFind} />}{!found.length && <p className="invoice-none">No saved bill matches “{find}”.</p>}<div className="admin-restore-list invoice-saved">{found.map((item) => <article key={item.id}>
-      <button type="button" className="invoice-saved-open" onClick={then(() => bill.open(item))}><span className="invoice-saved-name"><strong>{item.customer.name || "No customer name"}</strong><span className="invoice-edit">Open</span></span><span className="admin-muted">{[item.type, item.number, showDate(item.date)].filter(Boolean).join(" · ")}</span><span className="invoice-saved-total">₹{money(totals(item).total)}<span className="admin-muted">{item.sent ? `Sent ${showDate(item.sent)}` : "Not sent"}</span></span></button>
+      <button type="button" className="invoice-saved-open" onClick={then(() => bill.open(item))}><span className="invoice-saved-name"><strong>{item.customer.name || "No customer name"}</strong><span className="invoice-edit">Open</span></span><span className="admin-muted">{[item.type, item.number, showDate(item.date), item.due && `Expires ${showDate(item.due)}`].filter(Boolean).join(" · ")}</span><span className="invoice-saved-total">₹{money(totals(item).total)}<span className="admin-muted">{item.sent ? `Sent ${showDate(item.sent)}` : "Not sent"}</span></span></button>
       <div className="admin-row-actions">{item.type !== "Tax Invoice" && <button className="admin-button invoice-convert" onClick={then(() => bill.toInvoice(item))}>Make tax invoice</button>}<button className="admin-button" onClick={then(() => bill.copy(item))}>Copy</button><button className="admin-button admin-danger-text" onClick={() => remove(item)}>Delete</button></div>
     </article>)}</div></>}
   </>;
@@ -302,7 +331,7 @@ export default function Invoice({ state, bill }) {
   // Searching the items already on this bill, by the same rules as products.
   const [find, setFind] = useState("");
   const finding = lines.length > LONG ? find.trim() : "";
-  const match = finding && search(lines.map((line) => ({ id: line.id, title: line.description, variants: [{ sku: line.code }] })), finding);
+  const match = finding && search(lines.map((line) => ({ id: line.id, title: line.description, variants: [{ sku: lineCode(line) }] })), finding);
   const found = match && new Set(match.closest ? [] : match.items.map((item) => item.id));
   const edited = lines.findIndex((line) => line.id === editing);
   const close = () => setSheet(null);
@@ -343,7 +372,15 @@ export default function Invoice({ state, bill }) {
     if (line.description || empty === -1) bill.add(line);
     else requestAnimationFrame(goToCell);
   }
-  function typeAnother() { const line = blankLine(); bill.add(line); setEditing(line.id); }
+  // Straight on to the next one, without closing in between.
+  const [added, setAdded] = useState(null);
+  function typeAnother(done) {
+    closeItem(done);
+    const line = blankLine();
+    bill.add(line);
+    setEditing(line.id);
+    setAdded(isEmpty(done) ? null : { id: line.id, name: done.description || "it" });
+  }
   // One opened by mistake and left empty shouldn't stay on the bill.
   function closeItem(line) {
     setEditing(null);
@@ -405,19 +442,21 @@ export default function Invoice({ state, bill }) {
 
   return <>
     {confirmation}
-    <datalist id="invoice-units">{["NOS", "MTR", "SET", "BOX", "PAC", "KG", "ROL", "PAIR"].map((unit) => <option key={unit} value={unit} />)}</datalist>
     <div className="invoice-top" ref={top}><h1 className="nameplate">{view === "saved" ? "Saved bills" : invoice.type}</h1><button className="admin-button" onClick={newOne}>+ New</button><button className="admin-button" onClick={() => (view === "saved" ? goTo(last) : setParams({ tab: "invoice", at: "all" }))}>{view === "saved" ? "← Back" : `Saved (${bill.saved.length})`}</button></div>
     {bill.failed && <p role="alert" className="admin-banner admin-error">This browser could not store your invoice. Share or print it before you close this page.</p>}
     {view === "saved" ? <Saved bill={bill} askConfirm={askConfirm} onOpen={() => { fresh(); goTo(1); }} /> : <>
-      <nav className="invoice-steps" aria-label="Steps">{STEPS.map((name, index) => <button key={name} type="button" aria-current={step === index ? "step" : undefined} onClick={() => goTo(index)}><span aria-hidden="true">{done[index] ? "✓" : index + 1}</span>{name}{index === 1 && lines.length > 0 && ` (${lines.length})`}</button>)}</nav>
+      <nav className="invoice-steps" aria-label="Steps">{STEPS.map((name, index) => <button key={name} type="button" aria-current={step === index ? "step" : undefined} onClick={() => goTo(index)}><strong><span aria-hidden="true">{done[index] ? "✓" : index + 1}</span>{name}</strong><span>{[customer.name.trim() || "Add details", lines.length ? `${lines.length} ${lines.length === 1 ? "item" : "items"}` : "Add items", lines.length ? "Check, send" : "Nothing yet"][index]}</span></button>)}</nav>
       {invoice.sent && <div className="admin-banner invoice-sent">Sent on {showDate(invoice.sent)}. Changes here alter this {kind}.<span>{invoice.type !== "Tax Invoice" && <button className="admin-button" onClick={() => { bill.toInvoice(invoice); fresh(); goTo(0); }}>Make tax invoice</button>}<button className="admin-button" onClick={() => { bill.copy(invoice); fresh(); goTo(0); }}>Copy to a new one</button></span></div>}
       <div className="invoice-layout"><div className="invoice-form" data-step={step}>
         <div>
           <section className="invoice-card"><h2>What are you making?</h2><div className="invoice-types" role="group" aria-label="Kind of document">{TYPES.map((type) => <button key={type} type="button" className="pick-row" aria-pressed={invoice.type === type} onClick={() => bill.setType(type)}><strong>{type}</strong><span>{KINDS[type]}</span></button>)}</div>
-            <div id="invoice-number"><div className="invoice-two"><label>Bill number<input maxLength={16} {...field("number")} /></label><label>Date<input type="date" {...field("date")} /></label></div><p className="admin-muted number-note">The number goes up by one with every new bill, whoever the customer is. If your last bill had another number, type the next one here once and it carries on from there.</p></div>
+            <div id="invoice-number"><label>Bill number<input maxLength={16} {...field("number")} /></label><p className="admin-muted number-note">The number goes up by one with every new bill, whoever the customer is. If your last bill had another number, type the next one here once and it carries on from there.</p>
+              <div className="invoice-two invoice-dates"><label>Made on<input type="date" {...field("date")} /></label><label>Expires on<input type="date" min={invoice.date} {...field("due")} /></label></div>
+              {invoice.due ? <button type="button" className="admin-button" onClick={() => patch({ due: "" })}>Remove the expiry date</button> : <p className="admin-muted">Leave “Expires on” empty if there is no expiry. It won’t be printed.</p>}
+              {invoice.due && invoice.due < invoice.date && <p className="admin-banner invoice-hint">The expiry date is before the date it was made.</p>}</div>
             {taken && <p className="admin-banner invoice-hint">{invoice.number} is already used on another {invoice.type.toLowerCase()}.</p>}
           </section>
-          <Customer key={invoice.id} bill={bill} askConfirm={askConfirm} />
+          <Customer key={invoice.id} bill={bill} onPick={() => setSheet("customers")} />
           <OurPerson invoice={invoice} patch={patch} onMore={() => setSheet("terms")} />
         </div>
         <section><div className="invoice-items-head"><h2>Products <span>{lines.length}</span></h2></div>
@@ -453,18 +492,20 @@ export default function Invoice({ state, bill }) {
               <div className="grand"><dt>Grand total</dt><dd>₹{money(sums.total)}</dd></div></dl>
           </section>
           <section className="invoice-card invoice-more"><h2>Other details on the bill</h2>
-            {[["business", "Our details", [business.name, business.phone, business.email]],
-              ["terms", "Terms and references", [invoice.due && `${dueLabel(invoice.type)}: ${showDate(invoice.due)}`, ...listed(invoice.terms), ...listed(invoice.references)]],
+            {[...(wide ? [] : [["customer", "Customer", [customer.name || "No name yet", customer.person, customer.phone]]]),
+              ["business", "Our details", [business.name, business.phone, business.email]],
+              ["terms", "Terms and references", [...listed(invoice.terms), ...listed(invoice.references)]],
               ["messages", "Messages", [introduction(invoice).replace(/\n/g, " ")]]]
-              .map(([id, title, summary]) => <button key={id} type="button" onClick={() => setSheet(id)}><span><strong>{title}</strong><span className="admin-muted">{summary.filter(Boolean).join(" · ")}</span></span><span className="invoice-edit">Edit</span></button>)}
+              .map(([id, title, summary]) => <button key={id} type="button" onClick={() => (id === "customer" ? goTo(0) : setSheet(id))}><span><strong>{title}</strong><span className="admin-muted">{summary.filter(Boolean).join(" · ")}</span></span><span className="invoice-edit">Edit</span></button>)}
           </section>
         </div>
       </div>
       {wide && <aside className="invoice-live" aria-label="The invoice as it will print">{sheet !== "preview" && <PaperView invoice={invoice} business={business} onPick={pick} />}</aside>}</div>
     </>}
     {view === "edit" && <div className="admin-bottom-action invoice-bar"><div><strong className="invoice-bar-total">₹{money(sums.total)}</strong>{undo ? <button type="button" className="invoice-undo" onClick={() => { setLines((items) => items.toSpliced(undo.index, 0, undo.line)); setUndo(null); }}>Item removed. Undo</button> : incomplete ? <button type="button" className="invoice-undo" onClick={finish}>{incomplete} {incomplete === 1 ? "item needs" : "items need"} a price</button> : <span role="status" className="admin-muted">{status || (lines.length || customer.name ? "Saved" : "")}</span>}</div>
-      {!wide && step > 0 && <button className="admin-button" onClick={() => goTo(step - 1)}>Back</button>}
-      {!wide && step < 2 ? <button className="switch-btn" onClick={() => goTo(step + 1)}>Next</button> : <button className="switch-btn" disabled={!lines.length} onClick={preview}>Check and send{wide && <kbd aria-hidden="true">{keyName("P")}</kbd>}</button>}</div>}
+      {!wide && step > 0 && <button className="admin-button" onClick={() => goTo(step - 1)}>← {STEPS[step - 1]}</button>}
+      {!wide && step < 2 ? <button className="switch-btn" onClick={() => goTo(step + 1)}>Next: {STEPS[step + 1]}</button> : <button className="switch-btn" disabled={!lines.length} onClick={preview}>Check and send{wide && <kbd aria-hidden="true">{keyName("P")}</kbd>}</button>}</div>}
+    {sheet === "customers" && <CustomerSheet bill={bill} askConfirm={askConfirm} onClose={close} />}
     {sheet === "picker" && <ProductPicker state={state} bill={bill} onCustom={typeItem} onEdit={setEditing} onClose={close} />}
     {sheet === "prices" && <AllPricesSheet setLines={setLines} onDone={setStatus} onClose={close} />}
     {sheet === "paste" && <PasteList bill={bill} onClose={close} />}
@@ -472,6 +513,6 @@ export default function Invoice({ state, bill }) {
     {sheet === "terms" && <TermsSheet invoice={invoice} patch={patch} onClose={close} />}
     {sheet === "messages" && <MessagesSheet invoice={invoice} business={business} patch={patch} onClose={close} />}
     {sheet === "preview" && <InvoicePreview invoice={invoice} business={business} onPick={pick} onSent={bill.markSent} onClose={close} />}
-    {edited > -1 && <ItemSheet key={editing} line={lines[edited]} index={edited} count={lines.length} change={changeLine(editing)} choose={choose(editing)} setLines={setLines} onRemove={() => removeLine(lines[edited])} onAnother={() => { closeItem(lines[edited]); typeAnother(); }} onClose={() => closeItem(lines[edited])} />}
+    {edited > -1 && <ItemSheet key={editing} line={lines[edited]} index={edited} count={lines.length} change={changeLine(editing)} choose={choose(editing)} setLines={setLines} onRemove={() => removeLine(lines[edited])} added={added?.id === editing && added.name} onAnother={() => typeAnother(lines[edited])} onClose={() => closeItem(lines[edited])} />}
   </>;
 }

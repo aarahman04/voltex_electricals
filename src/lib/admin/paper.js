@@ -80,7 +80,7 @@ function arrange(host, data, rowHeight) {
     page.querySelector(first ? ".continued" : ".opening").remove();
     if (first) {
       pairs(page.querySelector(".terms"), data.terms);
-      pairs(page.querySelector(".references"), [[data.numberLabel, data.number], ["Date", data.date], ...data.references]);
+      pairs(page.querySelector(".references"), [[data.numberLabel, data.number], ["Date", data.date], ["Expires on", data.expires], ...data.references]);
     }
     root.append(page);
     pages.push(page);

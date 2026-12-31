@@ -2,6 +2,8 @@
 // tested on its own: node --test src/lib/admin/invoice.test.js
 // Typed amounts stay strings ("12." while typing) and are only read here.
 
+import { hsnFor, itemCode } from "./codes.js";
+
 const num = (value) => {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -23,9 +25,14 @@ export const today = () => {
 };
 export const showDate = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
 
+// A null code or HSN is worked out from the name; anything typed over it stays.
 export const blankLine = (fields) => ({
-  id: newId(), uid: null, options: [], description: "", code: "", hsn: "", unit: "NOS", qty: "1", price: "", direction: "up", percent: "", ...fields,
+  id: newId(), uid: null, options: [], description: "", code: null, hsn: null, unit: "NOS", qty: "1", price: "", direction: "up", percent: "", ...fields,
 });
+
+export const lineCode = (line) => line.code ?? itemCode(line.description);
+// A website product's type says what it is better than its name does.
+export const lineHsn = (line) => line.hsn ?? (hsnFor(line.kind ?? "") || hsnFor(line.description));
 
 export const TYPES = ["Quotation", "Tax Invoice", "Proforma Invoice"];
 
@@ -90,13 +97,14 @@ export function productLine(product, price) {
   const title = `${brand}${product.title}`;
   const options = (product.variants ?? []).map((v) => {
     const label = Object.values(v.options ?? {}).filter((value) => value && value !== "Default Title").join(" / ");
-    return { label, description: label ? `${title} - ${label}` : title, code: v.sku || "", price: String(price || v.price || product.listPrice || "") };
+    return { label, description: label ? `${title} - ${label}` : title, code: v.sku || null, price: String(price || v.price || product.listPrice || "") };
   });
   return blankLine({
     uid: product.uid,
     options: options.length > 1 ? options : [],
     description: options[0]?.description ?? title,
-    code: options[0]?.code ?? "",
+    code: options[0]?.code ?? null,
+    kind: product.subcategory,
     price: options[0]?.price ?? String(price || product.listPrice || ""),
     // Only the brand's price: whatever the shop charged last time is better.
     ...(price ? {} : { brandPrice: true }),
@@ -184,8 +192,6 @@ export function inWords(amount) {
   return `${text[0].toUpperCase()}${text.slice(1)} only.`;
 }
 
-export const dueLabel = (type) => (type === "Tax Invoice" ? "Payment due" : "Valid until");
-
 export function introduction(invoice) {
   if (invoice.introduction != null) return invoice.introduction;
   const text = invoice.type === "Quotation"
@@ -209,6 +215,7 @@ export function paperData(invoice, business) {
     numberLabel: `${{ Quotation: "Quotation", "Proforma Invoice": "Proforma" }[invoice.type] ?? "Invoice"} No.`,
     number: invoice.number,
     date: showDate(invoice.date),
+    expires: showDate(invoice.due),
     seller: {
       ...business,
       gstin: tidyCode(business.gstin),
@@ -218,15 +225,14 @@ export function paperData(invoice, business) {
     buyerLabel: invoice.type === "Tax Invoice" ? "Bill to" : "To,",
     buyer: { ...customer, gstin: tidyCode(customer.gstin) },
     terms: [
-      [dueLabel(invoice.type), showDate(invoice.due)],
       ...invoice.terms,
       ...sums.taxes.map((tax) => [tax.name, `${tax.rate}%`]),
     ],
     references: invoice.references,
     introduction: introduction(invoice),
     items: invoice.lines.map((line) => ({
-      hsn: line.hsn,
-      code: line.code,
+      hsn: lineHsn(line),
+      code: lineCode(line),
       description: line.description,
       unit: line.unit,
       qty: quantity(num(line.qty)),
@@ -278,6 +284,9 @@ export const isOurPerson = (label) => !isPlace(label) && !/\bPO\b/i.test(label);
 export const nextReferences = (references, business) =>
   withPlace(references, stateOf(business.gstin) ?? "").map(([label, value]) => [label, /\bPO\b/i.test(label) ? "" : value]);
 
+// Customers are known by name, however it's typed.
+export const sameName = (a, b) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+
 // --- Remembering items ------------------------------------------------------
 
 // By name rather than by product, because the name says which size or colour,
@@ -299,7 +308,7 @@ export function remembered(invoices) {
 export function recall(line, items) {
   const last = items.get(itemKey(line));
   if (!last) return line;
-  return { ...line, price: (line.brandPrice && last.price) || line.price || last.price, hsn: line.hsn || last.hsn, code: line.code || last.code, unit: line.unit === "NOS" ? last.unit : line.unit };
+  return { ...line, price: (line.brandPrice && last.price) || line.price || last.price, hsn: line.hsn || last.hsn || null, code: line.code || last.code || null, unit: line.unit === "NOS" ? last.unit : line.unit };
 }
 
 // Another size or colour of the same product. A price that was filled in for the
@@ -308,7 +317,7 @@ export function withOption(line, option, items) {
   const last = items.get(itemKey(option));
   const before = line.options.find((o) => o.description === line.description);
   const filledIn = !line.price || line.price === before?.price || line.price === items.get(itemKey(line))?.price;
-  return { ...line, description: option.description, code: option.code, price: filledIn ? (line.brandPrice && last?.price) || option.price || last?.price || "" : line.price, hsn: line.hsn || last?.hsn || "" };
+  return { ...line, description: option.description, code: option.code, price: filledIn ? (line.brandPrice && last?.price) || option.price || last?.price || "" : line.price, hsn: line.hsn || last?.hsn || null };
 }
 
 // --- Pasting a list ---------------------------------------------------------
@@ -357,15 +366,15 @@ function fromSentence(line) {
 
 // A list copied from WhatsApp, an email or Excel, as invoice lines.
 export const parseList = (text) =>
-  clean(text).split(/\r?\n/).filter((line) => line.trim()).map((line) => (line.includes("\t") ? fromCells(line.split("\t").map((cell) => cell.trim())) : fromSentence(line))).filter(Boolean).map((fields) => blankLine(fields));
+  clean(text).split(/\r?\n/).filter((line) => line.trim()).map((line) => (line.includes("\t") ? fromCells(line.split("\t").map((cell) => cell.trim())) : fromSentence(line))).filter(Boolean).map((fields) => blankLine({ ...fields, hsn: fields.hsn || null, code: fields.code || null }));
 
 // --- Backup -----------------------------------------------------------------
 
-export const makeBackup = (invoices, business) => JSON.stringify({ voltexInvoices: 1, invoices, business });
+export const makeBackup = (invoices, business, customers = []) => JSON.stringify({ voltexInvoices: 1, invoices, business, customers });
 
 export function readBackup(text) {
   let data;
   try { data = JSON.parse(text); } catch { /* Reported below. */ }
   if (data?.voltexInvoices !== 1 || !Array.isArray(data.invoices)) throw new Error("That isn’t a Voltex invoice backup file.");
-  return { invoices: data.invoices.filter((item) => item?.id && Array.isArray(item.lines) && item.customer).map(upgradeInvoice), business: upgradeBusiness(data.business ?? {}) };
+  return { invoices: data.invoices.filter((item) => item?.id && Array.isArray(item.lines) && item.customer).map(upgradeInvoice), business: upgradeBusiness(data.business ?? {}), customers: (data.customers ?? []).filter((item) => item?.name) };
 }

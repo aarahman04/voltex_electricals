@@ -1,6 +1,6 @@
 // Run with: node --test src/lib/admin/invoice.test.js
 import assert from "node:assert/strict";
-import { BUSINESS, blankInvoice, blankLine, clean, inWords, lineAmount, money, nextNumber, makeBackup, nextReferences, paperData, parseList, productLine, readBackup, recall, remembered, suggestNumber, taxAdvice, totals, unitPrice, upgradeBusiness, upgradeInvoice, withOption } from "./invoice.js";
+import { BUSINESS, blankInvoice, blankLine, clean, inWords, lineAmount, lineCode, lineHsn, money, nextNumber, makeBackup, nextReferences, paperData, parseList, productLine, readBackup, recall, remembered, suggestNumber, taxAdvice, totals, unitPrice, upgradeBusiness, upgradeInvoice, withOption } from "./invoice.js";
 
 // The client's own sample invoice, 24/12/2026.
 const sample = [[32, 1090], [30, 216], [18, 713], [15, 338], [20, 18.3], [100, 7.8], [10, 7.2], [20, 6], [20, 12], [10, 7], [3, 470], [3, 400], [2, 267], [100, 175], [6, 36], [1, 5100]]
@@ -48,7 +48,7 @@ assert.equal(inWords(1), "One rupee only.");
 assert.equal(inWords(20100000.5), "Two crore one lakh rupees and fifty paise only.");
 const demo = paperData({ ...blankInvoice(), type: "Quotation", due: "2026-12-31", lines: [blankLine({ qty: "1", price: "977682" })] }, BUSINESS);
 assert.deepEqual(demo.totals, [["Taxable amount (₹)", "9,77,682.00"], ["CGST (9%)", "87,991.38"], ["SGST (9%)", "87,991.38"], ["Round off", "+0.24"], ["Grand Total", "11,53,665.00"]]);
-assert.deepEqual(demo.terms.at(0), ["Valid until", "31/12/2026"]);
+assert.deepEqual([demo.expires, paperData(blankInvoice(), BUSINESS).expires], ["31/12/2026", ""]);
 const igst = paperData({ ...blankInvoice(), taxMode: "igst", lines: sample }, BUSINESS);
 assert.deepEqual(igst.terms.filter(([label]) => label.includes("GST")), [["IGST", "18%"]]);
 assert.deepEqual(igst.totals.map(([label]) => label).filter((label) => label.includes("GST")), ["IGST (18%)"]);
@@ -62,6 +62,14 @@ for (const [gstin, mode] of [["36AALCV7125M1ZQ", "split"], ["27AALCV7125M1ZQ", "
 
 // The last customer's PO and state never reach the next invoice.
 assert.deepEqual(nextReferences([["Sales rep.", "R"], ["Place of supply", "Goa"], ["Customer PO", "77"]], BUSINESS), [["Sales rep.", "R"], ["Place of supply", "Telangana"], ["Customer PO", ""]]);
+
+// Codes come from the name until someone types over them.
+const typed = blankLine({ description: "4 sqmm wire, red" });
+assert.equal(lineHsn(typed), "85446090");
+assert.match(lineCode(typed), /^VE-\d{7}$/);
+assert.equal(lineCode(typed), lineCode(blankLine({ description: " 4 SQMM  wire, red " })));
+assert.deepEqual([lineCode({ ...typed, code: "A1" }), lineHsn({ ...typed, hsn: "" }), lineCode(blankLine())], ["A1", "", ""]);
+for (const [name, hsn] of [["Fan box", "85389000"], ["Orient wall fan", "84145150"], ["Plug-in LED light", "9405"], ["Plastic wall plug", ""], ["MCB 32A", "85362030"], ["6A switch", "85365090"], ["Copper lugs for cable", "85369090"]]) assert.equal(lineHsn(blankLine({ description: name })), hsn, name);
 
 // What an item sold for last time, percent included, comes back with it.
 const memory = remembered([{ lines: [blankLine({ description: "Copper Lug", price: "100", percent: "5", hsn: "8536", unit: "PAC" })] }, { lines: [blankLine({ description: "copper lug", price: "50" })] }]);
@@ -91,6 +99,8 @@ assert.deepEqual([excel[0].hsn, excel[0].code, excel[0].description, excel[0].un
 const backup = readBackup(makeBackup([invoice], { ...BUSINESS, name: "Shop" }));
 assert.deepEqual(backup.invoices, [invoice]);
 assert.equal(backup.business.name, "Shop");
+assert.deepEqual(backup.customers, []);
+assert.deepEqual(readBackup(makeBackup([invoice], BUSINESS, [{ name: "Asha" }])).customers, [{ name: "Asha" }]);
 for (const bad of ["", "{}", "[]", '{"voltexInvoices":1}']) assert.throws(() => readBackup(bad), /backup file/);
 
 // Each kind of document has its own series, and a used number is never offered.
