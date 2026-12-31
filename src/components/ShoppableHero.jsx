@@ -105,7 +105,7 @@ export default function ShoppableHero({ motionEnabled = true }) {
     </div>
     <div className="space-toolbar site-width">
       <div className="space-toolbar-intro"><span className="eyebrow">Find your everyday</span><p><strong>{products.length.toLocaleString("en-IN")}</strong> models. <strong>{getBrands().length}</strong> brands. One place.</p></div>
-      <form className="hero-finder" role="search" onSubmit={(event) => { event.preventDefault(); if (query.trim()) navigate(`/search?q=${encodeURIComponent(query.trim())}`); }}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6" /></svg><input type="search" aria-label="Search the catalogue" placeholder="Find a fan, light or favourite brand…" value={query} onChange={(event) => setQuery(event.target.value)} /><button type="submit" aria-label="Search catalogue"><Arrow /></button></form>
+      <form className="hero-finder" role="search" onSubmit={(event) => { event.preventDefault(); if (query.trim()) navigate(`/search?q=${encodeURIComponent(query.trim())}`); }}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6" /></svg><input type="search" aria-label="Search the catalogue" placeholder="Find a fan, light or brand…" value={query} onChange={(event) => setQuery(event.target.value)} /><button type="submit" aria-label="Search catalogue"><Arrow /></button></form>
     </div>
   </section>;
 }

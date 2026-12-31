@@ -70,8 +70,8 @@
 .category-card:nth-child(2) { background: #f0e7da; border-color: #e4d9c8; }
 .category-card:nth-child(3) { background: #e5eae9; border-color: #d6dfdc; }
 .category-card h3 { max-width: 250px; font-weight: 500; margin-top: 25px; }
-.category-image { position: relative; isolation: isolate; height: 240px; min-height: 240px; padding: 27px 12px; }
-.category-image::before { content: ""; position: absolute; z-index: -1; width: 185px; aspect-ratio: 1; border: 1px solid #fff9; border-radius: 50%; box-shadow: 0 0 0 23px #ffffff21; transition: transform .7s; }
+.category-image { position: relative; height: 240px; min-height: 240px; padding: 27px 12px; }
+.category-image::before { content: ""; position: absolute; width: 185px; aspect-ratio: 1; border: 1px solid #fff9; border-radius: 50%; box-shadow: 0 0 0 23px #ffffff21; transition: transform .7s; }
 .category-card:hover .category-image::before { transform: scale(1.13); }
 .category-image img { position: absolute; inset: 20px 12px; width: calc(100% - 24px); height: calc(100% - 40px); max-height: none; object-fit: contain; }
 .category-card-foot { padding-block: 21px; }
