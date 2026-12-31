@@ -49,7 +49,7 @@ export default function InvoicePreview({ invoice, business, onPick, onSent, onCl
   const canShare = file && navigator.canShare?.({ files: [file] });
 
   return <Sheet wide title="Check and send" onClose={onClose} footer={<>
-    {canShare && <button className="switch-btn invoice-share" onClick={share}>Share PDF</button>}
+    {canShare && <button className="switch-btn invoice-share" onClick={share}>Share on WhatsApp, email…</button>}
     <button className={canShare || printOnly ? "admin-button" : "switch-btn"} disabled={!file} onClick={download}>{!pages || file || error || printOnly ? "Download PDF" : "Making PDF…"}</button>
     <button className={printOnly ? "switch-btn" : "admin-button"} disabled={!pages} onClick={print}>Print</button>
   </>}>

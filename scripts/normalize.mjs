@@ -23,6 +23,9 @@ import { getBrandBySlug } from "../src/data/brands.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "Products");
 const OUT = join(SRC, "normalized");
+// Photos that are gone from the brands' sites; see check-photos.mjs.
+const DEAD_PHOTOS = new Set(JSON.parse(readFileSync(join(SRC, "dead-photos.json"), "utf8")));
+const NO_PHOTO = "/images/photo-missing.svg";
 const CURATION_PATH = join(SRC, "curation.json");
 
 function loadCuration() {
@@ -1054,6 +1057,11 @@ for (const brand of BRANDS) {
       seenCurationUids.add(uid);
       const gallery = (p.images.gallery ?? []).filter((url) => !removedImages.includes(url));
       p.images = { primary: gallery[0] ?? null, gallery };
+    }
+    const all = [p.images.primary, ...(p.images.gallery ?? [])].filter(Boolean);
+    if (all.some((url) => DEAD_PHOTOS.has(url))) {
+      const gallery = [...new Set(all)].filter((url) => !DEAD_PHOTOS.has(url));
+      p.images = { primary: gallery[0] ?? NO_PHOTO, gallery };
     }
     // The shop's own photos, added in /admin, come first.
     const photos = curation.photos[uid];

@@ -13,12 +13,39 @@ import { useConfirm } from "./useConfirm.jsx";
 const Amount = (props) => <input type="number" inputMode="decimal" min={0} step="any" {...props} />;
 const Done = ({ onClick }) => <button className="switch-btn" onClick={onClick}>Done</button>;
 
-function PercentControl({ direction, percent, onChange, name }) {
-  return <div className="invoice-percent" role="group" aria-label={`Change price by percent, ${name}`}>
-    <button type="button" aria-pressed={direction === "down"} aria-label="Reduce price" onClick={() => onChange({ direction: "down" })}>−</button>
-    <button type="button" aria-pressed={direction === "up"} aria-label="Increase price" onClick={() => onChange({ direction: "up" })}>+</button>
-    <Amount aria-label={`Percent change, ${name}`} placeholder="0" value={percent} onChange={(e) => onChange({ percent: e.target.value })} /><span aria-hidden="true">%</span>
+const PERCENTS = ["2", "5", "10"];
+
+// The usual percentages as buttons, and a box for any other.
+function PercentChoices({ percent, onChange, name, children }) {
+  const [other, setOther] = useState(Boolean(percent) && !PERCENTS.includes(percent));
+  return <>
+    <div className="choices">{children}
+      {PERCENTS.map((value) => <button key={value} type="button" aria-pressed={!other && percent === value} onClick={() => { setOther(false); onChange(value); }}>{value}%</button>)}
+      <button type="button" aria-pressed={other} onClick={() => { setOther(true); onChange(""); }}>Other</button></div>
+    {other && <label className="choice-box">How many percent?<span><Amount aria-label={`Percent, ${name}`} placeholder="0" autoFocus={!percent} value={percent} onChange={(e) => onChange(e.target.value)} />%</span></label>}
+  </>;
+}
+
+function PriceChange({ direction, percent, onChange, name }) {
+  const [mode, setMode] = useState(Number(percent) > 0 ? direction : "");
+  return <div className="price-change" role="group" aria-label={`Change the price, ${name}`}>
+    <div className="choices">{[["", "No"], ["down", "Discount"], ["up", "Increase"]].map(([id, label]) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => { setMode(id); onChange(id ? { direction: id } : { percent: "" }); }}>{label}</button>)}</div>
+    {mode && <div><span className="invoice-label">{mode === "down" ? "How much discount?" : "How much more?"}</span><PercentChoices percent={percent} name={name} onChange={(value) => onChange({ percent: value })} /></div>}
   </div>;
+}
+
+function BillDiscount({ invoice, patch }) {
+  const rupees = invoice.discountType === "amount";
+  const percent = rupees ? "" : invoice.discount;
+  const [box, setBox] = useState(rupees);
+  const set = (discountType, discount) => patch({ discountType, discount });
+  return <>
+    <PercentChoices key={String(box)} percent={percent} name="whole bill" onChange={(value) => { setBox(false); set("percent", value); }}>
+      <button type="button" className="choice-first" aria-pressed={!box && !percent} onClick={() => { setBox(false); set("percent", ""); }}>No discount</button>
+      <button type="button" className="choice-first" aria-pressed={box} onClick={() => { setBox(true); set("amount", ""); }}>Amount in ₹</button>
+    </PercentChoices>
+    {box && <label className="choice-box">How many rupees off?<span>₹<Amount aria-label="Discount in rupees" placeholder="0" value={invoice.discount} onChange={(e) => set("amount", e.target.value)} /></span></label>}
+  </>;
 }
 
 function Quantity({ line, name, change, cell }) {
@@ -27,11 +54,23 @@ function Quantity({ line, name, change, cell }) {
 }
 
 function OptionSelect({ line, choose }) {
-  return line.options.length > 0 && <select aria-label={`Option, ${line.description}`} value={line.options.findIndex((o) => o.description === line.description)} onChange={(e) => { const { description, code } = line.options[e.target.value]; choose({ description, code }); }}><option value={-1} disabled>Choose option</option>{line.options.map((option, i) => <option key={i} value={i}>{option.label || "Standard"}{option.code && ` (${option.code})`}</option>)}</select>;
+  return line.options.length > 0 && <label>Size or colour<select aria-label={`Option, ${line.description}`} value={line.options.findIndex((o) => o.description === line.description)} onChange={(e) => { const { description, code } = line.options[e.target.value]; choose({ description, code }); }}><option value={-1} disabled>Choose option</option>{line.options.map((option, i) => <option key={i} value={i}>{option.label || "Standard"}{option.code && ` (${option.code})`}</option>)}</select></label>;
 }
 
-// Quantity and price are the two things every item needs, so they're on the
-// row. Everything else about it is one tap away.
+// On a phone each item reads like a line on a receipt, and tapping it opens the
+// one screen where everything about it is changed.
+function ReceiptRow({ line, index, onEdit }) {
+  const priced = Number(line.price) > 0;
+  const percent = Number(line.percent);
+  const name = line.description || `item ${index + 1}`;
+  return <li className="receipt-row"><button type="button" aria-label={`Change ${name}`} onClick={onEdit}>
+    <strong data-missing={!line.description.trim() || undefined}>{line.description || "No name yet"}</strong>
+    {priced ? <span className="receipt-sum"><span>{line.qty || 0} × ₹{money(unitPrice(line))}</span><strong>₹{money(lineAmount(line))}</strong></span> : <span className="receipt-missing">Tap to add the price</span>}
+    {priced && <span className="receipt-foot"><span>{percent > 0 && `${percent}% ${line.direction === "down" ? "discount" : "added"}`}</span><span className="invoice-edit">Change</span></span>}
+  </button></li>;
+}
+
+// On a computer, quantity and price are typed straight into the row.
 function Row({ line, index, change, choose, onEdit, onRemove }) {
   const name = line.description || `item ${index + 1}`;
   const percent = Number(line.percent);
@@ -39,7 +78,7 @@ function Row({ line, index, change, choose, onEdit, onRemove }) {
     <button type="button" className="invoice-row-name" aria-label={`Edit ${name}`} onClick={onEdit}><span>{index + 1}.</span><strong data-missing={!line.description.trim() || undefined}>{line.description || "No name yet"}</strong><span className="invoice-edit">Edit</span></button>
     <OptionSelect line={line} choose={choose} />
     <div className="invoice-row-numbers"><Quantity line={line} name={name} change={change} cell={`qty-${index}`} /><span aria-hidden="true">×</span><label className="invoice-price">₹<Amount data-cell={`price-${index}`} onFocus={(e) => e.target.select()} aria-label={`Unit price, ${name}`} placeholder="Price" data-missing={!(Number(line.price) > 0)} value={line.price} onChange={(e) => change({ price: e.target.value })} /></label></div>
-    <div className="invoice-row-total"><button type="button" className="admin-chip" onClick={onEdit}>{percent > 0 ? `${line.direction === "up" ? "+" : "−"}${percent}% · ₹${money(unitPrice(line))} each` : "+/− %"}</button><strong>₹{money(lineAmount(line))}</strong><button type="button" className="invoice-row-remove" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}>×</button></div>
+    <div className="invoice-row-total"><button type="button" className="admin-chip" onClick={onEdit}>{percent > 0 ? `${percent}% ${line.direction === "up" ? "more" : "off"}` : "Discount"}</button><strong>₹{money(lineAmount(line))}</strong><button type="button" className="invoice-row-remove" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}>×</button></div>
   </li>;
 }
 
@@ -47,14 +86,34 @@ function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onC
   const name = line.description || `item ${index + 1}`;
   const field = (key) => ({ value: line[key], onChange: (e) => change({ [key]: e.target.value }) });
   const move = (by) => setLines((lines) => { const next = [...lines]; [next[index + by], next[index]] = [next[index], next[index + by]]; return next; });
-  return <Sheet title={`Item ${index + 1}`} onClose={onClose} footer={<><button className="admin-button admin-danger-text" onClick={onRemove}>Remove item</button><Done onClick={onClose} /></>}><div className="admin-fields">
-    <label>Description<textarea rows={3} placeholder="What is it?" {...field("description")} /></label>
+  const description = <label>{line.uid ? "Name on the bill" : "What is the item?"}<textarea rows={2} placeholder="For example: 4 sqmm wire, red" {...field("description")} /></label>;
+  const percent = Number(line.percent);
+  return <Sheet title={line.uid ? line.description : "Your own item"} onClose={onClose} footer={<><button className="admin-button admin-danger-text" onClick={onRemove}>Remove</button><Done onClick={onClose} /></>}><div className="admin-fields item-screen">
+    {!line.uid && description}
     <OptionSelect line={line} choose={choose} />
-    <div className="invoice-two"><div><span className="invoice-label">Quantity</span><Quantity line={line} name={name} change={change} /></div><label>Unit<input list="invoice-units" {...field("unit")} /></label></div>
-    <div className="invoice-two"><label>Unit price ₹<Amount placeholder="0" {...field("price")} /></label><div><span className="invoice-label">Change price by</span><PercentControl name={name} direction={line.direction} percent={line.percent} onChange={change} /></div></div>
-    <p className="invoice-sum">{line.qty || 0} × ₹{money(unitPrice(line))} = <strong>₹{money(lineAmount(line))}</strong></p>
-    <div className="invoice-two"><label>HSN code<input inputMode="numeric" {...field("hsn")} /></label><label>Item code<input {...field("code")} /></label></div>
-    <div className="admin-row-actions">{count > 1 && <><button className="admin-button" disabled={index === 0} onClick={() => move(-1)}>↑ Move up</button><button className="admin-button" disabled={index === count - 1} onClick={() => move(1)}>↓ Move down</button></>}<button className="admin-button" onClick={() => { setLines((lines) => lines.toSpliced(index + 1, 0, { ...line, id: blankLine().id })); onClose(); }}>Duplicate</button></div>
+    <div><span className="invoice-label">How many?</span><Quantity line={line} name={name} change={change} /></div>
+    <label>Price of one, before GST<span className="money-box">₹<Amount aria-label={`Unit price, ${name}`} placeholder="Type the price" {...field("price")} /></span></label>
+    <div><span className="invoice-label">Change this price?</span><PriceChange name={name} direction={line.direction} percent={line.percent} onChange={change} /></div>
+    <p className="invoice-sum">{percent > 0 && <span>₹{money(Number(line.price) || 0)} {line.direction === "down" ? "less" : "plus"} {percent}% = ₹{money(unitPrice(line))} each</span>}<span>{line.qty || 0} × ₹{money(unitPrice(line))}</span><strong>₹{money(lineAmount(line))}</strong></p>
+    <details className="admin-optional"><summary>More details<span>HSN code, item code, unit</span></summary><div className="admin-fields">
+      {line.uid && description}
+      <div className="invoice-two"><label>HSN code<input inputMode="numeric" {...field("hsn")} /></label><label>Item code<input {...field("code")} /></label></div>
+      <label>Counted in<input list="invoice-units" {...field("unit")} /></label>
+      <div className="admin-row-actions">{count > 1 && <><button className="admin-button" disabled={index === 0} onClick={() => move(-1)}>↑ Move up</button><button className="admin-button" disabled={index === count - 1} onClick={() => move(1)}>↓ Move down</button></>}<button className="admin-button" onClick={() => { setLines((lines) => lines.toSpliced(index + 1, 0, { ...line, id: blankLine().id })); onClose(); }}>Make a copy</button></div>
+    </div></details>
+  </div></Sheet>;
+}
+
+function AllPricesSheet({ setLines, onDone, onClose }) {
+  const [all, setAll] = useState({ direction: "down", percent: "" });
+  function apply() {
+    setLines((items) => items.map((line) => ({ ...line, ...all })));
+    onDone(Number(all.percent) > 0 ? `${all.percent}% ${all.direction === "down" ? "discount on" : "added to"} every item` : "Every item at its own price");
+    onClose();
+  }
+  return <Sheet title="Change all prices" onClose={onClose} footer={<button className="switch-btn" onClick={apply}>Apply to all items</button>}><div className="admin-fields item-screen">
+    <p className="admin-muted">This changes the price of every item on this bill. It replaces a discount you gave on a single item.</p>
+    <PriceChange name="all items" {...all} onChange={(fields) => setAll({ ...all, ...fields })} />
   </div></Sheet>;
 }
 
@@ -107,10 +166,10 @@ function Customer({ bill }) {
     .filter(([name, details]) => name.includes(typed) && JSON.stringify(details) !== JSON.stringify(customer)).slice(0, 3);
   const gstin = customer.gstin.trim();
   const extra = [customer.address, gstin && `GSTIN ${gstin}`, customer.person, customer.shipTo && "Ship to added"].filter(Boolean).join(" · ").replace(/\n/g, ", ");
-  return <section className="invoice-card" id="invoice-customer"><h2>Customer</h2><div className="admin-fields">
+  return <section className="invoice-card" id="invoice-customer"><h2>Who is it for?</h2><div className="admin-fields">
     <div className="admin-field-pair"><label>Customer name<input autoCapitalize="words" {...field("name")} /></label><label>Phone<input type="tel" {...field("phone")} /></label></div>
     {known.length > 0 && <div className="admin-chips invoice-known">{known.map(([name, details]) => <button type="button" className="admin-chip" key={name} onClick={() => patch({ customer: details })}>Fill in {details.name}</button>)}</div>}
-    <details className="admin-optional"><summary>Address and GSTIN <span>{extra || "Also contact person, ship to"}</span></summary><div className="admin-fields">
+    <details className="admin-optional"><summary>Address and GST number<span>{extra || "If you have them"}</span></summary><div className="admin-fields">
       <label>Address<textarea rows={2} {...field("address")} /></label>
       <div className="admin-field-pair"><label>Customer GSTIN<input autoCapitalize="characters" {...field("gstin")} />{gstin && !validGstin(gstin) && <span className="admin-muted">Not a full GSTIN yet: 15 letters and numbers.</span>}</label><label>Kind attention (contact person)<input autoCapitalize="words" {...field("person")} /></label></div>
       <label>Ship to, if different<textarea rows={2} {...field("shipTo")} /></label>
@@ -138,7 +197,7 @@ function Saved({ bill, onOpen, askConfirm }) {
       setMessage(`${added} ${added === 1 ? "invoice" : "invoices"} added or updated.`);
     } catch (error) { setMessage(error.message); }
   }
-  const remove = async (item) => { if (await askConfirm(`Delete ${item.type.toLowerCase()} ${item.number} for ${item.customer.name || "no customer name"}? This cannot be undone.`)) bill.remove(item.id); };
+  const remove = async (item) => { if (await askConfirm(`Delete ${item.type.toLowerCase()} ${item.number} for ${item.customer.name || "no customer name"}? This cannot be undone.`, { yes: "Delete", no: "Keep it" })) bill.remove(item.id); };
   const then = (action) => () => { action(); onOpen(); };
   return <>
     <div className="invoice-backup"><p className="admin-muted">Kept on this device only. Back up now and then, or to move them to another device.</p><div className="admin-row-actions"><button className="admin-button" disabled={!bill.saved.length} onClick={backUp}>Back up</button><label className="admin-button">Restore<input type="file" accept="application/json,.json" className="sr-only" onChange={restore} /></label></div>{message && <p role="status" className="admin-banner invoice-hint">{message}</p>}</div>
@@ -149,7 +208,8 @@ function Saved({ bill, onOpen, askConfirm }) {
   </>;
 }
 
-const STEPS = ["Customer", "Items", "Total"];
+const STEPS = ["Customer", "Products", "Total"];
+const KINDS = { Quotation: "A price offer, before they buy", "Tax Invoice": "The GST bill, when they buy", "Proforma Invoice": "Asks for payment before the bill" };
 const PLACES = ["customer", "items", "total", "all"];
 
 export default function Invoice({ state, bill }) {
@@ -165,7 +225,6 @@ export default function Invoice({ state, bill }) {
   const step = place < 0 || place === 3 ? first : place;
   const [sheet, setSheet] = useState(null);
   const [editing, setEditing] = useState(null);
-  const [all, setAll] = useState({ direction: "up", percent: "" });
   const [status, setStatus] = useState("");
   const [undo, setUndo] = useState(null);
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1000px)").matches);
@@ -183,7 +242,9 @@ export default function Invoice({ state, bill }) {
     if (!section?.getClientRects().length) return;
     target.current = null;
     section.scrollIntoView({ block: "center" });
-    section.querySelector("input").focus({ preventScroll: true });
+    const box = section.querySelector("input, .choices button");
+    box.closest("details")?.setAttribute("open", "");
+    box.focus({ preventScroll: true });
   }
   useEffect(goToTarget);
   // Back also closes whatever was open on top.
@@ -269,50 +330,57 @@ export default function Invoice({ state, bill }) {
   }, []);
   async function preview() {
     const problems = [incomplete > 0 && `${incomplete} ${incomplete === 1 ? "item has" : "items have"} no name, quantity or price.`, missing.length > 0 && `Missing: ${missing.join(", ")}.`].filter(Boolean);
-    if (problems.length && !await askConfirm(`${problems.join(" ")} Continue anyway?`)) return;
+    if (problems.length && !await askConfirm(`${problems.join(" ")} `.trim(), { title: "Something is missing", yes: "Continue anyway", no: "Go back and fix" })) return;
     setSheet("preview");
   }
 
   return <>
     {confirmation}
     <datalist id="invoice-units">{["NOS", "MTR", "SET", "BOX", "PAC", "KG", "ROL", "PAIR"].map((unit) => <option key={unit} value={unit} />)}</datalist>
-    <div className="invoice-top" ref={top}><h1 className="nameplate">{view === "saved" ? "All invoices" : invoice.type}</h1><button className="admin-button" onClick={newOne}>+ New</button><button className="admin-button" onClick={() => (view === "saved" ? goTo(last) : setParams({ tab: "invoice", at: "all" }))}>{view === "saved" ? "← Back" : `All (${bill.saved.length})`}</button></div>
+    <div className="invoice-top" ref={top}><h1 className="nameplate">{view === "saved" ? "Saved bills" : invoice.type}</h1><button className="admin-button" onClick={newOne}>+ New</button><button className="admin-button" onClick={() => (view === "saved" ? goTo(last) : setParams({ tab: "invoice", at: "all" }))}>{view === "saved" ? "← Back" : `Saved (${bill.saved.length})`}</button></div>
     {bill.failed && <p role="alert" className="admin-banner admin-error">This browser could not store your invoice. Share or print it before you close this page.</p>}
     {view === "saved" ? <Saved bill={bill} askConfirm={askConfirm} onOpen={() => { fresh(); goTo(1); }} /> : <>
       <nav className="invoice-steps" aria-label="Steps">{STEPS.map((name, index) => <button key={name} type="button" aria-current={step === index ? "step" : undefined} onClick={() => goTo(index)}><span aria-hidden="true">{done[index] ? "✓" : index + 1}</span>{name}{index === 1 && lines.length > 0 && ` (${lines.length})`}</button>)}</nav>
       {invoice.sent && <div className="admin-banner invoice-sent">Sent on {showDate(invoice.sent)}. Changes here alter this {kind}.<span>{invoice.type !== "Tax Invoice" && <button className="admin-button" onClick={() => { bill.toInvoice(invoice); fresh(); goTo(0); }}>Make tax invoice</button>}<button className="admin-button" onClick={() => { bill.copy(invoice); fresh(); goTo(0); }}>Copy to a new one</button></span></div>}
       <div className="invoice-layout"><div className="invoice-form" data-step={step}>
         <div>
-          <section className="invoice-card" id="invoice-number"><div className="invoice-types" role="group" aria-label="Kind of document">{TYPES.map((type) => <button key={type} type="button" aria-pressed={invoice.type === type} onClick={() => bill.setType(type)}>{type.replace(" Invoice", "")}{type !== "Quotation" && <span> Invoice</span>}</button>)}</div>
-            <div className="invoice-two"><label>Number<input placeholder="VE/26-27/001" {...field("number")} /></label><label>Date<input type="date" {...field("date")} /></label></div>
+          <section className="invoice-card"><h2>What are you making?</h2><div className="invoice-types" role="group" aria-label="Kind of document">{TYPES.map((type) => <button key={type} type="button" className="pick-row" aria-pressed={invoice.type === type} onClick={() => bill.setType(type)}><strong>{type}</strong><span>{KINDS[type]}</span></button>)}</div>
+            <details className="admin-optional" id="invoice-number" open={wide || undefined}><summary>Bill number and date<span>{[invoice.number || "No number yet", showDate(invoice.date)].join(" · ")}</span></summary><div className="invoice-two"><label>Number<input placeholder="VE/26-27/001" {...field("number")} /></label><label>Date<input type="date" {...field("date")} /></label></div></details>
             {taken && <p className="admin-banner invoice-hint">{invoice.number} is already used on another {invoice.type.toLowerCase()}.</p>}
           </section>
           <Customer key={invoice.id} bill={bill} />
         </div>
-        <section><div className="invoice-items-head"><h2>Items <span>{lines.length}</span></h2></div>
-          {lines.length > 0 && <div className="invoice-columns" aria-hidden="true"><span>Item</span><span>Quantity</span><span>Unit price</span><span>Amount</span></div>}
-          <ol className="invoice-rows" onKeyDown={onCellKey}>{lines.map((line, index) => <Row key={line.id} line={line} index={index} change={changeLine(line.id)} choose={choose(line.id)} onEdit={() => setEditing(line.id)} onRemove={() => removeLine(line)} />)}</ol>
+        <section><div className="invoice-items-head"><h2>Products <span>{lines.length}</span></h2></div>
+          {wide && lines.length > 0 && <div className="invoice-columns" aria-hidden="true"><span>Item</span><span>Quantity</span><span>Unit price</span><span>Amount</span></div>}
+          <ol className="invoice-rows" onKeyDown={onCellKey}>{lines.map((line, index) => !wide ? <ReceiptRow key={line.id} line={line} index={index} onEdit={() => setEditing(line.id)} /> : <Row key={line.id} line={line} index={index} change={changeLine(line.id)} choose={choose(line.id)} onEdit={() => setEditing(line.id)} onRemove={() => removeLine(line)} />)}</ol>
           {wide && <QuickAdd state={state} bill={bill} onAdded={onAdded} />}
-          {!lines.length && <p className="invoice-none">No items yet. {wide ? "Type a product name below to add the first one." : "Search your products, paste the customer’s list, or type your own."}</p>}
-          <div className="invoice-add"><button className={wide ? "admin-button" : "switch-btn"} onClick={() => setSheet("picker")}>{wide ? "Browse all products" : "+ Add products"}</button><button className="admin-button" onClick={() => setSheet("paste")}>Paste a list</button><button className="admin-button" onClick={() => typeItem()}>+ Type an item</button></div>
-          {lines.length > 1 && <details className="admin-optional"><summary>Change every price by %</summary><form className="invoice-all" onSubmit={(e) => { e.preventDefault(); setLines((items) => items.map((line) => ({ ...line, ...all }))); setStatus(Number(all.percent) > 0 ? `All prices ${all.direction === "up" ? "up" : "down"} ${all.percent}%` : "Percentages cleared"); }}><PercentControl name="all items" {...all} onChange={(fields) => setAll({ ...all, ...fields })} /><button className="admin-button">Apply to all</button></form></details>}
+          {!lines.length && <p className="invoice-none">{wide ? "Nothing here yet. Type a product name above to add the first one." : "Nothing here yet. Tap the button below to add the first product."}</p>}
+          <div className="invoice-add"><button className={wide ? "admin-button" : "switch-btn"} onClick={() => setSheet("picker")}>{wide ? "Browse all products" : lines.length ? "+ Add another product" : "+ Add a product"}</button><button className="admin-button" onClick={() => setSheet("paste")}>Paste a WhatsApp list</button><button className="admin-button" onClick={() => typeItem()}>Type it myself</button></div>
+          {lines.length > 1 && <button className="admin-button invoice-custom" onClick={() => setSheet("prices")}>Discount or increase on all items</button>}
         </section>
         <div>
-          <section className="invoice-card invoice-totals" id="invoice-totals"><h2>Total</h2>
-            <dl><div><dt>Subtotal</dt><dd>₹{money(sums.subtotal)}</dd></div>
-              <div><dt><label>Discount<span className="invoice-discount"><Amount aria-label="Discount" placeholder="0" {...field("discount")} /><select aria-label="Discount type" {...field("discountType")}><option value="percent">%</option><option value="amount">₹</option></select></span></label></dt><dd>{sums.discount > 0 && "−"}₹{money(sums.discount)}</dd></div>
-              {sums.taxes.map((tax) => <div key={tax.label}><dt>{tax.label}</dt><dd>₹{money(tax.amount)}</dd></div>)}
-              {sums.roundOff !== 0 && <div><dt>Round off</dt><dd>{sums.roundOff > 0 ? "+" : "−"}₹{money(Math.abs(sums.roundOff))}</dd></div>}
-              <div className="grand"><dt>Grand total</dt><dd>₹{money(sums.total)}</dd></div></dl>
+          <section className="invoice-card" id="invoice-totals"><h2>Discount on the whole bill?</h2><BillDiscount key={invoice.id} invoice={invoice} patch={patch} /></section>
+          <section className="invoice-card"><h2>GST</h2>
             {advice && <div className="admin-banner invoice-hint">This customer’s GSTIN is from {advice.state}, which normally means {advice.taxMode === "igst" ? "IGST" : "CGST + SGST"}.<button className="admin-button" onClick={() => patch({ taxMode: advice.taxMode, references: withPlace(invoice.references, advice.state) })}>Use {advice.taxMode === "igst" ? "IGST" : "CGST + SGST"}</button></div>}
-            <details className="admin-optional"><summary>GST and rounding</summary><div className="admin-fields">
-              <label>Tax<select {...field("taxMode")}><option value="split">CGST + SGST (same state)</option><option value="igst">IGST (other state)</option><option value="none">No tax</option></select></label>
+            <div className="pick-list" role="group" aria-label="GST">{[
+              ["split", `CGST ${invoice.cgst || 0}% + SGST ${invoice.sgst || 0}%`, "Customer is in our state"],
+              ["igst", `IGST ${invoice.igst || 0}%`, "Customer is in another state"],
+              ["none", "No GST", "Do not add GST to this bill"],
+            ].map(([mode, title, note]) => <button key={mode} type="button" className="pick-row" aria-pressed={invoice.taxMode === mode} onClick={() => patch({ taxMode: mode })}><strong>{title}</strong><span>{note}</span></button>)}</div>
+            <details className="admin-optional"><summary>Change GST percent or rounding</summary><div className="admin-fields">
               {invoice.taxMode === "split" && <div className="invoice-two"><label>CGST %<Amount {...field("cgst")} /></label><label>SGST %<Amount {...field("sgst")} /></label></div>}
               {invoice.taxMode === "igst" && <label>IGST %<Amount {...field("igst")} /></label>}
               <label className="invoice-check"><input type="checkbox" checked={invoice.roundOff} onChange={(e) => patch({ roundOff: e.target.checked })} />Round to the nearest rupee</label>
             </div></details>
           </section>
-          <section className="invoice-card invoice-more"><h2>Also on the page</h2>
+          <section className="invoice-card invoice-totals"><h2>Total to pay</h2>
+            <dl><div><dt>Products</dt><dd>₹{money(sums.subtotal)}</dd></div>
+              {sums.discount > 0 && <div><dt>Discount{invoice.discountType === "percent" && ` (${Number(invoice.discount)}%)`}</dt><dd>−₹{money(sums.discount)}</dd></div>}
+              {sums.taxes.map((tax) => <div key={tax.label}><dt>{tax.label}</dt><dd>₹{money(tax.amount)}</dd></div>)}
+              {sums.roundOff !== 0 && <div><dt>Round off</dt><dd>{sums.roundOff > 0 ? "+" : "−"}₹{money(Math.abs(sums.roundOff))}</dd></div>}
+              <div className="grand"><dt>Grand total</dt><dd>₹{money(sums.total)}</dd></div></dl>
+          </section>
+          <section className="invoice-card invoice-more"><h2>Other details on the bill</h2>
             {[["business", "Our details", [business.name, business.phone, business.email]],
               ["terms", "Terms and references", [invoice.due && `${dueLabel(invoice.type)}: ${showDate(invoice.due)}`, ...listed(invoice.terms), ...listed(invoice.references)]],
               ["messages", "Messages", [introduction(invoice).replace(/\n/g, " ")]]]
@@ -322,9 +390,11 @@ export default function Invoice({ state, bill }) {
       </div>
       {wide && <aside className="invoice-live" aria-label="The invoice as it will print">{sheet !== "preview" && <PaperView invoice={invoice} business={business} onPick={pick} />}</aside>}</div>
     </>}
-    {view === "edit" && <div className="admin-bottom-action invoice-bar"><div><strong className="invoice-bar-total">₹{money(sums.total)}</strong>{undo ? <button type="button" className="invoice-undo" onClick={() => { setLines((items) => items.toSpliced(undo.index, 0, undo.line)); setUndo(null); }}>Item removed. Undo</button> : <span role="status" className="admin-muted">{incomplete ? `${incomplete} to complete` : status || (lines.length || customer.name ? "Saved" : "")}</span>}</div>
-      {!wide && step < 2 ? <button className="switch-btn" onClick={() => goTo(step + 1)}>Next: {STEPS[step + 1].toLowerCase()}</button> : <button className="switch-btn" disabled={!lines.length} onClick={preview}>Check and send{wide && <kbd aria-hidden="true">{keyName("P")}</kbd>}</button>}</div>}
-    {sheet === "picker" && <ProductPicker state={state} bill={bill} onCustom={typeItem} onClose={close} />}
+    {view === "edit" && <div className="admin-bottom-action invoice-bar"><div><strong className="invoice-bar-total">₹{money(sums.total)}</strong>{undo ? <button type="button" className="invoice-undo" onClick={() => { setLines((items) => items.toSpliced(undo.index, 0, undo.line)); setUndo(null); }}>Item removed. Undo</button> : <span role="status" className="admin-muted">{incomplete ? `${incomplete} ${incomplete === 1 ? "item needs" : "items need"} a price` : status || (lines.length || customer.name ? "Saved" : "")}</span>}</div>
+      {!wide && step > 0 && <button className="admin-button" onClick={() => goTo(step - 1)}>Back</button>}
+      {!wide && step < 2 ? <button className="switch-btn" onClick={() => goTo(step + 1)}>Next</button> : <button className="switch-btn" disabled={!lines.length} onClick={preview}>Check and send{wide && <kbd aria-hidden="true">{keyName("P")}</kbd>}</button>}</div>}
+    {sheet === "picker" && <ProductPicker state={state} bill={bill} onCustom={typeItem} onEdit={setEditing} onClose={close} />}
+    {sheet === "prices" && <AllPricesSheet setLines={setLines} onDone={setStatus} onClose={close} />}
     {sheet === "paste" && <PasteList bill={bill} onClose={close} />}
     {sheet === "business" && <BusinessSheet business={business} setBusiness={bill.setBusiness} onClose={close} />}
     {sheet === "terms" && <TermsSheet invoice={invoice} patch={patch} onClose={close} />}

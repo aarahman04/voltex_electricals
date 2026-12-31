@@ -50,7 +50,7 @@ export default function Products({ state, save, setShellBusy, bill }) {
   const { show, brand, category, type } = filters;
   const isAdmin = (p) => p.uid.startsWith("admin--");
   const matching = useMemo(() => filterByQuery(products, query).filter((p) =>
-    (show !== "ours" || p.uid.startsWith("admin--")) && (show !== "priced" || shopPrice(state, p)) &&
+    (show !== "ours" || p.uid.startsWith("admin--")) && (show !== "priced" || shopPrice(state, p)) && (show !== "photo" || p.images.primary?.startsWith("/images/")) &&
     (!brand || p.brandSlug === brand) && (!category || p.category === category) && (!type || p.subcategory === type)), [products, query, show, brand, category, type, state]);
   const removedList = show === "removed" ? [...(curation.removed ?? [])].reverse().filter((p) => p.title.toLowerCase().includes(query.trim().toLowerCase())) : [];
   const count = show === "removed" ? removedList.length : matching.length;
@@ -110,7 +110,7 @@ export default function Products({ state, save, setShellBusy, bill }) {
       <select aria-label="Category" value={category} onChange={(e) => filter({ category: e.target.value, type: "" })}><option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>
       <select aria-label="Type" value={type} onChange={(e) => filter({ type: e.target.value })}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
     </div>
-    <div className="admin-chips product-show">{[["all", "On the website"], ["ours", "Added by us"], ["priced", "With a website price"], ["removed", `Removed (${removed.size})`]].map(([id, label]) => <button key={id} type="button" className="admin-chip" aria-pressed={show === id} onClick={() => filter({ show: id })}>{label}</button>)}</div>
+    <div className="admin-chips product-show">{[["all", "On the website"], ["ours", "Added by us"], ["priced", "With a website price"], ["photo", `Needs a photo (${products.filter((p) => p.images.primary?.startsWith("/images/")).length})`], ["removed", `Removed (${removed.size})`]].map(([id, label]) => <button key={id} type="button" className="admin-chip" aria-pressed={show === id} onClick={() => filter({ show: id })}>{label}</button>)}</div>
     {error && !editing && <p role="alert" className="admin-banner admin-error">{error}</p>}{status && <p role="status" className="admin-banner admin-success">{status}</p>}
     <div className="product-count"><span className="admin-muted">{count.toLocaleString("en-IN")} {count === 1 ? "product" : "products"}</span>{filtered && <button type="button" className="admin-chip" onClick={() => { setQuery(""); filter({ show: "all", brand: "", category: "", type: "" }); }}>Clear filters</button>}</div>
     {!count && <div className="admin-empty plate"><div><h2>Nothing found</h2><p>Try fewer words, or clear the filters.</p></div></div>}

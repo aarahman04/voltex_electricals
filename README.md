@@ -15,6 +15,8 @@ The admin has three sections. **Invoices** is where it opens. **Products** (`?ta
 
 Prices scraped from the brands (about 700 products) fill the price boxes in the admin as a starting point and are never shown on the public site; only a price saved in the admin is. On an invoice the order is: website price, then the last price charged on that device, then the brand's. A product's own photos added under Products come before the brand's (`photos` in `Products/curation.json`), which helps when a photo on a manufacturer's site stops loading.
 
+Photos disappear from the brands' sites now and then. `npm run photos:check` finds them and lists them in `Products/dead-photos.json`; the build then uses the product's next photo, or the "Photo coming soon" picture. Products left without one are under **Products → Needs a photo**.
+
 ## Live admin setup
 
 In the Vercel project, set these **Production** environment variables:

@@ -80,12 +80,6 @@ export function useInvoice() {
       return index === -1 ? [...lines, recall(line, items)] : lines.map((item, i) => (i === index ? { ...item, qty: String((Number(item.qty) || 0) + 1) } : item));
     }),
     addAll: (added) => setLines((lines) => [...lines, ...added.map((line) => recall(line, items))]),
-    // One more or one fewer from the product list. None left takes the line off.
-    step: (uid, by) => setLines((lines) => lines.flatMap((item, index) => {
-      if (index !== lines.findLastIndex((other) => other.uid === uid)) return [item];
-      const qty = (Number(item.qty) || 0) + by;
-      return qty > 0 ? [{ ...item, qty: String(qty) }] : [];
-    })),
     // A number the app filled in follows the type; one typed by hand stays.
     setType: (type) => setInvoice((current) => ({
       ...current, type, changed: Date.now(), number: !current.number || current.number === suggestNumber(current.type, others) ? suggestNumber(type, others) : current.number,

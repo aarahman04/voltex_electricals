@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "photos:check": "node scripts/check-photos.mjs",
     "data:build": "node scripts/normalize.mjs",
     "dev": "vite",
     "prebuild": "node scripts/normalize.mjs",

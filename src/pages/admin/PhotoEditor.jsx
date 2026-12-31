@@ -12,7 +12,7 @@ export default function PhotoEditor({ product, curation, run, onClose }) {
   const [hidden, setHidden] = useState(() => new Set(curation.removedImages?.[product.uid] ?? []));
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const theirs = [...new Set([product.images.primary, ...(product.images.gallery ?? []), ...hidden].filter((url) => url && !before.includes(url)))];
+  const theirs = [...new Set([product.images.primary, ...(product.images.gallery ?? []), ...hidden].filter((url) => url && !url.startsWith("/images/") && !before.includes(url)))];
   const kept = own.length + theirs.filter((url) => !hidden.has(url)).length;
 
   async function choose(event) {
