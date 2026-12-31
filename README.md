@@ -29,6 +29,8 @@ In the Vercel project, set these **Production** environment variables:
 
 `ADMIN_*` wins when both are set; the older `CURATE_*` names keep working. Keep the values in Vercel settings, not in Git. Redeploy the `main` branch after setting or changing environment variables.
 
+GitHub keys expire. When this one does, the admin still opens (from the copy of the data deployed with the site) and bills work, but product changes can't be saved until a new key is set; a message at the top says so.
+
 At `https://www.voltexelectricals.co.in/admin`, sign in. Every change is one commit to `main` made through the GitHub API, and the Vercel rebuild that follows publishes it (about 1–2 minutes). Removed products disappear immediately: the storefront reads the removal list on every new page load. Added products, prices, restores and photo clean-up appear after the rebuild.
 
 The API is at `/api/admin`. It runs as a Vercel Function. Only authenticated requests can change anything. The public storefront reads only removed product IDs.

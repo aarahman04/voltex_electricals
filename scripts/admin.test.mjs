@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import handler from "../api/admin.js";
 import { ADMIN_PATHS, AdminInputError, applyAdminAction } from "../src/data/adminActions.js";
@@ -342,6 +343,38 @@ test("admin API: login, upload, publish, update, price, delete, remove — one c
   } finally {
     global.fetch = fetchBefore;
     for (const name of ["CURATE_USERNAME", "CURATE_PASSWORD", "CURATION_GITHUB_TOKEN", "ADMIN_PASSWORD"]) delete process.env[name];
+  }
+});
+
+test("admin API: an expired GitHub key still opens the admin, and saving says why it can't", async () => {
+  const fetchBefore = global.fetch;
+  const errorBefore = console.error;
+  console.error = () => {};
+  Object.assign(process.env, { ADMIN_USERNAME: "test-admin", ADMIN_PASSWORD: "test-password", CURATION_GITHUB_TOKEN: "expired" });
+  let status = 401;
+  global.fetch = async () => (status ? Response.json({ message: "Bad credentials" }, { status }) : Promise.reject(new TypeError("fetch failed")));
+  const url = "https://www.voltexelectricals.co.in/api/admin";
+  const post = (action, cookie = "") => handler.fetch(new Request(url, { method: "POST", headers: { cookie }, body: JSON.stringify(action) }));
+  try {
+    const cookie = (await post({ type: "login", username: "test-admin", password: "test-password" })).headers.get("set-cookie").split(";")[0];
+    const open = async () => { const r = await handler.fetch(new Request(url, { headers: { cookie } })); assert.equal(r.status, 200); return r.json(); };
+    const shipped = JSON.parse(readFileSync(ADMIN_PATHS.curation, "utf8"));
+    const state = await open();
+    assert.equal(state.authenticated, true);
+    assert.deepEqual(state.curation, shipped);
+    assert.match(state.notice, /key has expired/);
+    const save = await post({ type: "price", uid: "havells--fan-1", price: 5 }, cookie);
+    assert.equal(save.status, 502);
+    assert.match((await save.json()).error, /key has expired/);
+    const ids = await handler.fetch(new Request(`${url}?ids`));
+    assert.equal(ids.status, 200);
+    assert.equal((await ids.json()).removed.length, shipped.removed.length);
+    for (status of [500, 0]) assert.match((await open()).notice, /not answering/);
+    assert.deepEqual(await (await handler.fetch(new Request(url))).json(), { authenticated: false });
+  } finally {
+    global.fetch = fetchBefore;
+    console.error = errorBefore;
+    for (const name of ["ADMIN_USERNAME", "ADMIN_PASSWORD", "CURATION_GITHUB_TOKEN"]) delete process.env[name];
   }
 });
 

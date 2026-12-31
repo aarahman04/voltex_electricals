@@ -58,6 +58,7 @@ function OptionSelect({ line, choose }) {
   return line.options.length > 0 && <label>Size or colour<select aria-label={`Option, ${line.description}`} value={line.options.findIndex((o) => o.description === line.description)} onChange={(e) => { const { description, code } = line.options[e.target.value]; choose({ description, code }); }}><option value={-1} disabled>Choose option</option>{line.options.map((option, i) => <option key={i} value={i}>{option.label || "Standard"}{option.code && ` (${option.code})`}</option>)}</select></label>;
 }
 
+const isEmpty = (line) => !line.uid && !line.description.trim() && !Number(line.price);
 const changeText = (line) => `${Number(line.percent)}% ${line.direction === "up" ? "more" : "off"}`;
 
 // On a phone each item reads like a line on a receipt, and tapping it opens the
@@ -76,12 +77,12 @@ function ReceiptRow({ line, index, onEdit }) {
   </button></li>;
 }
 
-// On a computer, quantity and price are typed straight into the row.
+// On a computer, name, quantity and price are typed straight into the row.
 function Row({ line, index, change, choose, onEdit, onRemove }) {
   const name = line.description || `item ${index + 1}`;
   const percent = Number(line.percent);
   return <li className="invoice-row">
-    <button type="button" className="invoice-row-name" aria-label={`Edit ${name}`} onClick={onEdit}><span>{index + 1}.</span><strong data-missing={!line.description.trim() || undefined}>{line.description || "No name yet"}</strong><span className="invoice-edit">Edit</span></button>
+    <div className="invoice-row-name"><span>{index + 1}.</span><textarea rows={1} data-cell={`name-${index}`} aria-label={`Name of item ${index + 1}`} placeholder="Type the product name" data-missing={!line.description.trim() || undefined} value={line.description} onChange={(e) => change({ description: e.target.value })} /><button type="button" className="invoice-edit" aria-label={`Edit ${name}`} onClick={onEdit}>Edit</button></div>
     <OptionSelect line={line} choose={choose} />
     <div className="invoice-cell" data-label="Quantity"><Quantity line={line} name={name} change={change} cell={`qty-${index}`} /></div>
     <label className="invoice-cell" data-label="Price of one"><span className="invoice-price">₹<Amount data-cell={`price-${index}`} onFocus={(e) => e.target.select()} aria-label={`Unit price, ${name}`} placeholder="Price" data-missing={!(Number(line.price) > 0)} value={line.price} onChange={(e) => change({ price: e.target.value })} /></span></label>
@@ -91,15 +92,18 @@ function Row({ line, index, change, choose, onEdit, onRemove }) {
   </li>;
 }
 
-function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onClose }) {
+function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onAnother, onClose }) {
   const name = line.description || `item ${index + 1}`;
   const field = (key) => ({ value: line[key], onChange: (e) => change({ [key]: e.target.value }) });
   const move = (by) => setLines((lines) => { const next = [...lines]; [next[index + by], next[index]] = [next[index], next[index + by]]; return next; });
-  const description = <label>{line.uid ? "Name on the bill" : "What is the item?"}<textarea rows={2} placeholder="For example: 4 sqmm wire, red" {...field("description")} /></label>;
+  const nameBox = useRef(null);
+  // A new one starts at its name.
+  useEffect(() => { if (!line.uid && !line.description) nameBox.current.focus(); }, []); // oxlint-disable-line react/exhaustive-deps
+  const description = <label>{"Product name"}<textarea ref={nameBox} rows={2} placeholder="For example: 4 sqmm wire, red" {...field("description")} /></label>;
   const percent = Number(line.percent);
   const price = Number(line.price) || 0;
-  return <Sheet title={line.uid ? line.description : "Your own item"} onClose={onClose} footer={<><button className="admin-button admin-danger-text" onClick={onRemove}>Remove</button><Done onClick={onClose} /></>}><div className="admin-fields item-screen">
-    {!line.uid && description}
+  return <Sheet title={line.uid ? "Change this product" : "Type it by hand"} onClose={onClose} footer={<><button className="admin-button admin-danger-text" onClick={onRemove}>Remove</button>{!line.uid && <button className="admin-button" onClick={onAnother}>+ Another</button>}<Done onClick={onClose} /></>}><div className="admin-fields item-screen">
+    {description}
     <OptionSelect line={line} choose={choose} />
     <div><span className="invoice-label">How many?</span><Quantity line={line} name={name} change={change} /></div>
     <label>Price of one, before GST<span className="money-box">₹<Amount aria-label={`Unit price, ${name}`} placeholder="Type the price" {...field("price")} /></span></label>
@@ -111,8 +115,7 @@ function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onC
       <div><dt>How many</dt><dd>× {line.qty || 0}</dd></div>
       <div className="grand"><dt>Total</dt><dd>₹{money(lineAmount(line))}</dd></div>
     </dl>
-    <details className="admin-optional"><summary>More details<span>HSN code, item code, unit</span></summary><div className="admin-fields">
-      {line.uid && description}
+    <details className="admin-optional" open={!line.uid || undefined}><summary>More details<span>HSN code, item code, unit</span></summary><div className="admin-fields">
       <div className="invoice-two"><label>HSN code<input inputMode="numeric" {...field("hsn")} /></label><label>Item code<input {...field("code")} /></label></div>
       <label>Counted in<input list="invoice-units" {...field("unit")} /></label>
       <div className="admin-row-actions">{count > 1 && <><button className="admin-button" disabled={index === 0} onClick={() => move(-1)}>↑ Move up</button><button className="admin-button" disabled={index === count - 1} onClick={() => move(1)}>↓ Move down</button></>}<button className="admin-button" onClick={() => { setLines((lines) => lines.toSpliced(index + 1, 0, { ...line, id: blankLine().id })); onClose(); }}>Make a copy</button></div>
@@ -323,7 +326,22 @@ export default function Invoice({ state, bill }) {
     setLines((items) => items.filter((item) => item.id !== line.id));
     setUndo({ line, index });
   }
-  function typeItem(line = blankLine()) { bill.add(line); close(); setEditing(line.id); }
+  function typeItem(line = blankLine()) {
+    close();
+    setFind("");
+    if (!wide) { bill.add(line); return setEditing(line.id); }
+    // On a computer it's typed into the row itself. One empty row is enough.
+    const empty = lines.findIndex(isEmpty);
+    nextCell.current = `name-${line.description || empty === -1 ? lines.length : empty}`;
+    if (line.description || empty === -1) bill.add(line);
+    else requestAnimationFrame(goToCell);
+  }
+  function typeAnother() { const line = blankLine(); bill.add(line); setEditing(line.id); }
+  // One opened by mistake and left empty shouldn't stay on the bill.
+  function closeItem(line) {
+    setEditing(null);
+    if (isEmpty(line)) setLines((items) => items.filter((item) => item.id !== line.id));
+  }
   // Tapping a part of the paper opens the place to change it.
   function pick(part, index) {
     close();
@@ -333,16 +351,16 @@ export default function Invoice({ state, bill }) {
     target.current = `invoice-${part}`;
     requestAnimationFrame(goToTarget);
   }
-  // Like a spreadsheet: Enter goes from quantity to price to the next product,
+  // Like a spreadsheet: Enter goes from name to quantity to price to the next product,
   // and the arrow keys go up and down the column.
   function onCellKey(event) {
     const [column, row] = event.target.dataset.cell?.split("-") ?? [];
     if (!column || event.nativeEvent.isComposing) return;
     const cell = (name) => document.querySelector(`[data-cell="${name}"]`);
     const next = {
-      Enter: () => (column === "qty" ? cell(`price-${row}`) : document.querySelector("[data-quick-search]")),
-      ArrowDown: () => cell(`${column}-${Number(row) + 1}`),
-      ArrowUp: () => cell(`${column}-${Number(row) - 1}`),
+      Enter: () => ({ name: cell(`qty-${row}`), qty: cell(`price-${row}`) })[column] ?? document.querySelector(lines[row].uid ? "[data-quick-search]" : "[data-by-hand]"),
+      ...column !== "name" && { ArrowDown: () => cell(`${column}-${Number(row) + 1}`),
+      ArrowUp: () => cell(`${column}-${Number(row) - 1}`) },
     }[event.key];
     if (!next) return;
     // Arrow keys would otherwise change the number.
@@ -400,8 +418,8 @@ export default function Invoice({ state, bill }) {
           {wide && lines.length > 0 && <div className="invoice-columns" aria-hidden="true"><span>Product</span><span>Quantity</span><span>Price of one</span><span>Discount</span><span>Total</span></div>}
           <ol className="invoice-rows" onKeyDown={onCellKey}>{lines.map((line, index) => found && !found.has(line.id) ? null : !wide ? <ReceiptRow key={line.id} line={line} index={index} onEdit={() => setEditing(line.id)} /> : <Row key={line.id} line={line} index={index} change={changeLine(line.id)} choose={choose(line.id)} onEdit={() => setEditing(line.id)} onRemove={() => removeLine(line)} />)}</ol>
           {wide && <QuickAdd state={state} bill={bill} onAdded={onAdded} />}
-          {!lines.length && <p className="invoice-none">{wide ? "Nothing here yet. Type a product name above to add the first one." : "Nothing here yet. Tap the button below to add the first product."}</p>}
-          <div className="invoice-add"><button className={wide ? "admin-button" : "switch-btn"} onClick={() => setSheet("picker")}>{wide ? "Browse all products" : lines.length ? "+ Add another product" : "+ Add a product"}</button><button className="admin-button" onClick={() => setSheet("paste")}>Paste a WhatsApp list</button><button className="admin-button" onClick={() => typeItem()}>Type it myself</button></div>
+          {!lines.length && <p className="invoice-none">{wide ? "Nothing here yet. Search for a product above, or type it by hand." : "Nothing here yet. Search the website’s products, or type your own by hand."}</p>}
+          <div className="invoice-add"><button className={wide ? "admin-button" : "switch-btn"} onClick={() => setSheet("picker")}>{wide ? "Browse website products" : "Search website products"}</button><button className="admin-button by-hand" data-by-hand onClick={() => typeItem()}>+ Type it by hand</button><button className="admin-button" onClick={() => setSheet("paste")}>Paste a WhatsApp list</button></div>
           {lines.length > 1 && <button className="admin-button invoice-custom" onClick={() => setSheet("prices")}>Discount or increase on all items</button>}
         </section>
         <div>
@@ -446,6 +464,6 @@ export default function Invoice({ state, bill }) {
     {sheet === "terms" && <TermsSheet invoice={invoice} patch={patch} onClose={close} />}
     {sheet === "messages" && <MessagesSheet invoice={invoice} business={business} patch={patch} onClose={close} />}
     {sheet === "preview" && <InvoicePreview invoice={invoice} business={business} onPick={pick} onSent={bill.markSent} onClose={close} />}
-    {edited > -1 && <ItemSheet key={editing} line={lines[edited]} index={edited} count={lines.length} change={changeLine(editing)} choose={choose(editing)} setLines={setLines} onRemove={() => removeLine(lines[edited])} onClose={() => setEditing(null)} />}
+    {edited > -1 && <ItemSheet key={editing} line={lines[edited]} index={edited} count={lines.length} change={changeLine(editing)} choose={choose(editing)} setLines={setLines} onRemove={() => removeLine(lines[edited])} onAnother={() => { closeItem(lines[edited]); typeAnother(); }} onClose={() => closeItem(lines[edited])} />}
   </>;
 }

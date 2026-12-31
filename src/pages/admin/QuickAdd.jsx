@@ -16,10 +16,10 @@ export default function QuickAdd({ state, bill, onAdded }) {
   const { products, own, closest, ready } = useProductSearch(state, bill.items, query);
   const text = query.trim();
   const choices = text ? [
-    ...own.slice(0, 3).map(({ line }) => ({ id: line.id, title: line.description, note: "Your own item", price: Number(line.price), line: () => ({ ...line, id: blankLine().id, qty: "1" }) })),
+    ...own.slice(0, 3).map(({ line }) => ({ id: line.id, title: line.description, note: "Not on the website", price: Number(line.price), line: () => ({ ...line, id: blankLine().id, qty: "1" }) })),
     ...products.slice(0, 8).map((p) => ({ id: p.uid, title: p.title, note: `${p.brand} · ${p.subcategory}`, product: p, line: () => productLine(p, shopPrice(state, p)) })).map((option) => ({ ...option, price: Number(recall(option.line(), bill.items).price) })),
   ] : [];
-  const custom = { id: "custom", title: `Add “${text}” as your own item`, line: () => blankLine({ description: text }) };
+  const custom = { id: "custom", title: `Add “${text}”`, note: "Not on the website. You set the price.", line: () => blankLine({ description: text }) };
   // With no exact match, Enter should not add something else by surprise.
   const options = !text ? [] : closest || !choices.length ? [custom, ...choices] : [...choices, custom];
   const index = Math.min(active, options.length - 1);

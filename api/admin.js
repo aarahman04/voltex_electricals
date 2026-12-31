@@ -1,4 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
   ADMIN_PATHS, AdminInputError, applyAdminAction, emptyCuration, emptyProducts, emptyTaxonomy, serialize,
 } from "../src/data/adminActions.js";
@@ -77,6 +79,20 @@ async function snapshot() {
   return { head, tree: commit.tree.sha, state: { curation, products, taxonomy } };
 }
 
+// The copies deployed with this function (vercel.json includes them). Every save
+// redeploys the site, so they are at most a couple of minutes old. For showing
+// only: a save always starts from GitHub.
+async function deployed() {
+  const read = async (key, fallback) => {
+    try { return JSON.parse(await readFile(join(process.cwd(), ADMIN_PATHS[key]), "utf8")); }
+    catch (error) { if (error.code === "ENOENT" && key !== "curation") return fallback; throw error; }
+  };
+  return { curation: await read("curation"), products: await read("products", emptyProducts()), taxonomy: await read("taxonomy", emptyTaxonomy()) };
+}
+
+const KEY_PROBLEM = "The website’s GitHub key has expired or is missing, so changes to products can’t be saved. Make a new key and put it in Vercel as CURATION_GITHUB_TOKEN, then redeploy.";
+const keyRefused = (error) => error instanceof GithubError && (error.status === 401 || error.status === 403);
+
 // GitHub rejects a tree that deletes a path that isn't there, so photo files
 // already gone from the repo (removed by hand, say) are dropped from the
 // delete list instead of failing the whole update. One directory listing per
@@ -150,11 +166,19 @@ export default {
     if (request.method === "GET") {
       try {
         if (new URL(request.url).searchParams.has("ids")) {
-          const curation = await readJsonFile(ADMIN_PATHS.curation, branch, emptyCuration());
+          const curation = await readJsonFile(ADMIN_PATHS.curation, branch, emptyCuration())
+            .catch(async (error) => { console.error(error); return (await deployed()).curation; });
           return reply({ removed: curation.removed.map((item) => ({ uid: item.uid })) });
         }
         if (!authenticated(request)) return reply({ authenticated: false });
-        return reply(view((await snapshot()).state));
+        const missingKey = process.env.CURATION_GITHUB_TOKEN ? undefined : KEY_PROBLEM;
+        try {
+          return reply({ ...view((await snapshot()).state), notice: missingKey });
+        } catch (error) {
+          // Bills don't need GitHub, so a problem there must not shut the admin.
+          console.error(error);
+          return reply({ ...view(await deployed()), notice: missingKey ?? (keyRefused(error) ? KEY_PROBLEM : "GitHub is not answering, so changes to products can’t be saved right now. Try again in a few minutes.") });
+        }
       } catch (error) {
         console.error(error);
         return reply({ error: "Admin is temporarily unavailable" }, 502);
@@ -196,7 +220,7 @@ export default {
       return reply({ ok: true }, 200, { "Set-Cookie": `${cookieName}=; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=0` });
     }
     if (!authenticated(request)) return reply({ error: "Sign in to use admin" }, 401);
-    if (!process.env.CURATION_GITHUB_TOKEN) return reply({ error: "Live admin is not configured" }, 503);
+    if (!process.env.CURATION_GITHUB_TOKEN) return reply({ error: KEY_PROBLEM }, 503);
 
     try {
       if (action.type === "upload") return reply({ ok: true, blobSha: await upload(action) });
@@ -212,6 +236,7 @@ export default {
     } catch (error) {
       if (error instanceof AdminInputError || error.message?.startsWith("Invalid")) return reply({ error: error.message }, 400);
       console.error(error);
+      if (keyRefused(error)) return reply({ error: KEY_PROBLEM }, 502);
       return reply({ error: "Could not save. If you just added photos, add them again and retry." }, 502);
     }
   },

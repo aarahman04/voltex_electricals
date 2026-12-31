@@ -161,10 +161,11 @@
 .invoice-row > .invoice-row-remove { position: absolute; top: 4px; right: 4px; }
 .invoice-row-name { display: flex; align-items: center; gap: 8px; margin-block: -6px; width: 100%; text-align: left; line-height: 1.35; font-size: 15px; }
 .invoice-row-name > span:first-child { color: var(--color-ink-muted); }
-.invoice-row-name strong { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.invoice-row-name strong[data-missing] { color: var(--color-amber); }
+.invoice-row-name textarea { flex: 1; min-width: 0; min-height: 36px !important; padding: 7px 8px !important; border-color: transparent !important; background: transparent; font-weight: 600; line-height: 1.35; resize: none; field-sizing: content; overflow-wrap: anywhere; }
+.invoice-row-name textarea:hover, .invoice-row-name textarea:focus, .invoice-row-name textarea[data-missing] { border-color: var(--color-seam-strong) !important; background: var(--color-surface); }
+.invoice-row-name textarea[data-missing] { border-color: var(--color-amber) !important; }
 .invoice-edit { flex-shrink: 0; color: var(--color-amber); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.invoice-row select, .invoice-row input { margin-top: 0 !important; }
+.invoice-row select, .invoice-row input, .invoice-row textarea { margin-top: 0 !important; }
 .invoice-row > label:has(select) { font-size: 0; }
 /* Each number sits under (or beside) its own name, so none is mistaken for another. */
 .invoice-cell { min-width: 0; }
@@ -182,6 +183,7 @@
 [data-missing="true"] { border-color: var(--color-amber) !important; background: var(--color-amber-tint) !important; }
 .invoice-add { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-block: 12px; }
 .invoice-add .switch-btn { grid-column: 1 / -1; }
+.invoice-add .by-hand { border: 2px solid var(--color-ink); font-weight: 700; }
 .invoice-label { display: block; font-size: 15px; font-weight: 600; }
 .invoice-qty { display: flex; align-items: center; min-width: 0; min-height: 48px; border: 1px solid var(--color-seam-strong); border-radius: 7px; background: var(--color-surface); overflow: hidden; }
 .invoice-label + .invoice-qty { margin-top: 7px; }

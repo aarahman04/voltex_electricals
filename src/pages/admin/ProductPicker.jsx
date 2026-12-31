@@ -29,8 +29,8 @@ export default function ProductPicker({ state, bill, onCustom, onEdit, onClose }
 
   return <Sheet title="Choose a product" onClose={onClose} footer={<button className="switch-btn" onClick={onClose}>Done{lines.length > 0 && ` · ${lines.length} ${lines.length === 1 ? "item" : "items"}`}</button>}>
     <form className="invoice-search" onSubmit={addFirst}><input ref={input} type="search" enterKeyHint="search" aria-label="Search products" placeholder="Search: havells fan, 9w bulb…" value={query} onChange={(e) => { setQuery(e.target.value); setShown(30); }} /><p className="admin-muted invoice-enter">Press Enter to add the first match.</p></form>
-    <button className="admin-button invoice-custom" onClick={() => onCustom(blankLine({ description: query.trim() }))}>{query.trim() ? `+ Add “${query.trim()}” as your own item` : "Not in the list? Type it myself"}</button>
-    {typedMatches.length > 0 && <><h3 className="spec invoice-pick-heading">Your own items</h3><ul className="invoice-pick">{typedMatches.map(({ line, title }) => {
+    <button className="admin-button invoice-custom" onClick={() => onCustom(blankLine({ description: query.trim() }))}>{query.trim() ? `+ Add “${query.trim()}”, not on the website` : "+ Not here? Type it by hand"}</button>
+    {typedMatches.length > 0 && <><h3 className="spec invoice-pick-heading">Not on the website, used before</h3><ul className="invoice-pick">{typedMatches.map(({ line, title }) => {
       const added = lines.filter((item) => !item.uid && item.description === title).length;
       return <li key={line.id}><div className="invoice-pick-name"><strong>{title}</strong><span className="admin-muted">{[line.code, Number(line.price) > 0 && `Last sold at ₹${money(Number(line.price))}`].filter(Boolean).join(" · ")}</span></div><button className="admin-button" data-added={added > 0} aria-label={`Add ${title}`} onClick={() => addAndAsk({ ...line, id: blankLine().id, qty: "1" })}>{added ? "Added ✓" : "Add"}</button></li>;
     })}</ul></>}
