@@ -67,8 +67,8 @@ function ReceiptRow({ line, index, onEdit }) {
   const priced = Number(line.price) > 0;
   const percent = Number(line.percent);
   const name = line.description || `item ${index + 1}`;
-  return <li className="receipt-row"><button type="button" aria-label={`Change ${name}`} onClick={onEdit}>
-    <span className="receipt-name"><strong data-missing={!line.description.trim() || undefined}>{line.description || "No name yet"}</strong>{priced && <span className="invoice-edit">Change</span>}</span>
+  return <li className="receipt-row"><button type="button" aria-label={`Edit ${name}`} onClick={onEdit}>
+    <span className="receipt-name"><strong data-missing={!line.description.trim() || undefined}>{line.description || "No name yet"}</strong>{priced && <span className="invoice-edit">Edit</span>}</span>
     {priced ? <span className="receipt-sum">
       <span><span>Quantity</span><strong>{line.qty || 0}</strong></span>
       <span><span>Price of one</span><strong>{percent > 0 && <s>₹{money(Number(line.price))}</s>}₹{money(unitPrice(line))}</strong>{percent > 0 && <span className="receipt-change">{changeText(line)}</span>}</span>
@@ -100,9 +100,10 @@ function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onA
   // A new one starts at its name.
   useEffect(() => { if (!line.uid && !line.description) nameBox.current.focus(); }, []); // oxlint-disable-line react/exhaustive-deps
   const description = <label>{"Product name"}<textarea ref={nameBox} rows={2} placeholder="For example: 4 sqmm wire, red" {...field("description")} /></label>;
+  const [named] = useState(Boolean(line.description.trim()));
   const percent = Number(line.percent);
   const price = Number(line.price) || 0;
-  return <Sheet title={line.uid ? "Change this product" : "Type it by hand"} onClose={onClose} footer={<><button className="admin-button admin-danger-text" onClick={onRemove}>Remove</button>{!line.uid && <button className="admin-button" onClick={onAnother}>+ Another</button>}<Done onClick={onClose} /></>}><div className="admin-fields item-screen">
+  return <Sheet title={line.uid || named ? "Edit product" : "Type it by hand"} onClose={onClose} footer={<><button className="admin-button admin-danger-text" onClick={onRemove}>Remove</button>{!line.uid && <button className="admin-button" onClick={onAnother}>+ Another</button>}<Done onClick={onClose} /></>}><div className="admin-fields item-screen">
     {description}
     <OptionSelect line={line} choose={choose} />
     <div><span className="invoice-label">How many?</span><Quantity line={line} name={name} change={change} /></div>
@@ -115,11 +116,9 @@ function ItemSheet({ line, index, count, change, choose, setLines, onRemove, onA
       <div><dt>How many</dt><dd>× {line.qty || 0}</dd></div>
       <div className="grand"><dt>Total</dt><dd>₹{money(lineAmount(line))}</dd></div>
     </dl>
-    <details className="admin-optional" open={!line.uid || undefined}><summary>More details<span>HSN code, item code, unit</span></summary><div className="admin-fields">
-      <div className="invoice-two"><label>HSN code<input inputMode="numeric" {...field("hsn")} /></label><label>Item code<input {...field("code")} /></label></div>
-      <label>Counted in<input list="invoice-units" {...field("unit")} /></label>
-      <div className="admin-row-actions">{count > 1 && <><button className="admin-button" disabled={index === 0} onClick={() => move(-1)}>↑ Move up</button><button className="admin-button" disabled={index === count - 1} onClick={() => move(1)}>↓ Move down</button></>}<button className="admin-button" onClick={() => { setLines((lines) => lines.toSpliced(index + 1, 0, { ...line, id: blankLine().id })); onClose(); }}>Make a copy</button></div>
-    </div></details>
+    <div className="invoice-two"><label>HSN code<input inputMode="numeric" {...field("hsn")} /></label><label>Item code<input {...field("code")} /></label></div>
+    <label>Counted in<input list="invoice-units" {...field("unit")} /></label>
+    <div className="admin-row-actions">{count > 1 && <><button className="admin-button" disabled={index === 0} onClick={() => move(-1)}>↑ Move up</button><button className="admin-button" disabled={index === count - 1} onClick={() => move(1)}>↓ Move down</button></>}<button className="admin-button" onClick={() => { setLines((lines) => lines.toSpliced(index + 1, 0, { ...line, id: blankLine().id })); onClose(); }}>Make a copy</button></div>
   </div></Sheet>;
 }
 
@@ -154,7 +153,7 @@ function Pairs({ pairs, onChange, addLabel }) {
   const set = (index, part, value) => onChange(pairs.map((pair, i) => (i === index ? pair.map((text, j) => (j === part ? value : text)) : pair)));
   return <div className="invoice-pairs">{pairs.map(([label, value], index) => <div key={index}>
     <input aria-label={`Name of row ${index + 1}`} placeholder="Name" value={label} onChange={(e) => set(index, 0, e.target.value)} />
-    <input aria-label={label || `Row ${index + 1}`} placeholder="Leave empty to hide" value={value} onChange={(e) => set(index, 1, e.target.value)} />
+    <input aria-label={label || `Row ${index + 1}`} placeholder="Optional" value={value} onChange={(e) => set(index, 1, e.target.value)} />
     <button type="button" className="admin-button" aria-label={`Remove ${label || `row ${index + 1}`}`} onClick={() => onChange(pairs.filter((_, i) => i !== index))}>×</button>
   </div>)}<button type="button" className="admin-button" onClick={() => onChange([...pairs, ["", ""]])}>{addLabel}</button></div>;
 }
@@ -194,16 +193,13 @@ function Customer({ bill, askConfirm }) {
   const known = typed.length < 2 ? [] : [...new Map(others.map((item) => [item.customer.name.trim().toLowerCase(), item.customer]).reverse())]
     .filter(([name, details]) => name.includes(typed) && JSON.stringify(details) !== JSON.stringify(customer)).slice(0, 3);
   const gstin = customer.gstin.trim();
-  const extra = [customer.address, gstin && `GSTIN ${gstin}`, customer.office, customer.shipTo && "Ship to added"].filter(Boolean).join(" · ").replace(/\n/g, ", ");
   return <section className="invoice-card" id="invoice-customer"><h2>Who is it for?</h2><div className="admin-fields">
     <label>Customer or company name<input autoCapitalize="words" {...field("name")} /></label>
     {known.length > 0 && <div className="admin-chips invoice-known">{known.map(([name, details]) => <button type="button" className="admin-chip" key={name} onClick={() => patch({ customer: details })}>Fill in {details.name}</button>)}</div>}
     <div className="admin-field-pair"><label>Their person in charge<input autoCapitalize="words" {...field("person")} /></label><label>That person’s phone<input type="tel" {...field("phone")} /></label></div>
-    <details className="admin-optional"><summary>Address, GST number, company phone<span>{extra || "If you have them"}</span></summary><div className="admin-fields">
-      <label>Address<textarea rows={2} {...field("address")} /></label>
-      <div className="admin-field-pair"><label>Customer GSTIN<input autoCapitalize="characters" {...field("gstin")} />{gstin && !validGstin(gstin) && <span className="admin-muted">Not a full GSTIN yet: 15 letters and numbers.</span>}</label><label>Company phone, if different<input type="tel" {...field("office")} /></label></div>
-      <label>Ship to, if different<textarea rows={2} {...field("shipTo")} /></label>
-    </div></details>
+    <label>Address<textarea rows={2} {...field("address")} /></label>
+    <div className="admin-field-pair"><label>GST number (GSTIN)<input autoCapitalize="characters" {...field("gstin")} />{gstin && !validGstin(gstin) && <span className="admin-muted">Not a full GSTIN yet: 15 letters and numbers.</span>}</label><label>Company phone, if different<input type="tel" {...field("office")} /></label></div>
+    <label>Ship to, if different<textarea rows={2} {...field("shipTo")} /></label>
     {Object.values(customer).some(Boolean) && <button type="button" className="admin-button" onClick={async () => { if (await askConfirm("Clear this customer’s name, person, phone, address and PO number from this bill? Other bills keep theirs.", { yes: "Clear them", no: "Keep them" })) patch({ customer: blankInvoice().customer, references: nextReferences(invoice.references, bill.business) }); }}>Different customer? Clear these details</button>}
   </div></section>;
 }
@@ -287,7 +283,6 @@ export default function Invoice({ state, bill }) {
     target.current = null;
     section.scrollIntoView({ block: "center" });
     const box = section.querySelector("input, .choices button");
-    box.closest("details")?.setAttribute("open", "");
     box.focus({ preventScroll: true });
   }
   useEffect(goToTarget);
@@ -419,7 +414,7 @@ export default function Invoice({ state, bill }) {
       <div className="invoice-layout"><div className="invoice-form" data-step={step}>
         <div>
           <section className="invoice-card"><h2>What are you making?</h2><div className="invoice-types" role="group" aria-label="Kind of document">{TYPES.map((type) => <button key={type} type="button" className="pick-row" aria-pressed={invoice.type === type} onClick={() => bill.setType(type)}><strong>{type}</strong><span>{KINDS[type]}</span></button>)}</div>
-            <details className="admin-optional" id="invoice-number" open={wide || undefined}><summary>Bill number and date<span>{[invoice.number || "No number yet", showDate(invoice.date)].join(" · ")}</span></summary><div className="invoice-two"><label>Number<input maxLength={16} {...field("number")} /></label><label>Date<input type="date" {...field("date")} /></label></div><p className="admin-muted number-note">The number goes up by one with every new bill, whoever the customer is. If your last bill had another number, type the next one here once and it carries on from there.</p></details>
+            <div id="invoice-number"><div className="invoice-two"><label>Bill number<input maxLength={16} {...field("number")} /></label><label>Date<input type="date" {...field("date")} /></label></div><p className="admin-muted number-note">The number goes up by one with every new bill, whoever the customer is. If your last bill had another number, type the next one here once and it carries on from there.</p></div>
             {taken && <p className="admin-banner invoice-hint">{invoice.number} is already used on another {invoice.type.toLowerCase()}.</p>}
           </section>
           <Customer key={invoice.id} bill={bill} askConfirm={askConfirm} />
@@ -444,11 +439,11 @@ export default function Invoice({ state, bill }) {
               ["igst", `IGST ${invoice.igst || 0}%`, "Customer is in another state"],
               ["none", "No GST", "Do not add GST to this bill"],
             ].map(([mode, title, note]) => <button key={mode} type="button" className="pick-row" aria-pressed={invoice.taxMode === mode} onClick={() => patch({ taxMode: mode })}><strong>{title}</strong><span>{note}</span></button>)}</div>
-            <details className="admin-optional"><summary>Change GST percent or rounding</summary><div className="admin-fields">
+            <div className="admin-fields gst-rates">
               {invoice.taxMode === "split" && <div className="invoice-two"><label>CGST %<Amount {...field("cgst")} /></label><label>SGST %<Amount {...field("sgst")} /></label></div>}
               {invoice.taxMode === "igst" && <label>IGST %<Amount {...field("igst")} /></label>}
               <label className="invoice-check"><input type="checkbox" checked={invoice.roundOff} onChange={(e) => patch({ roundOff: e.target.checked })} />Round to the nearest rupee</label>
-            </div></details>
+            </div>
           </section>
           <section className="invoice-card invoice-totals"><h2>Total to pay</h2>
             <dl><div><dt>Products</dt><dd>₹{money(sums.subtotal)}</dd></div>

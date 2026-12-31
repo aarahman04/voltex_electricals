@@ -36,7 +36,7 @@ export default function CategoryHub() {
         <p className="mt-3 text-ink-muted">
           The catalogue covers {categoryList()} for now.
         </p>
-        <div className="mt-6 flex gap-3">
+        <div className="mt-6 flex flex-wrap gap-3">
           {PUBLISHED.map((name) => (
             <Link
               key={name}

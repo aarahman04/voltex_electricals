@@ -90,13 +90,11 @@ export default function ProductForm({ value, onChange, taxonomy, onSubmit, submi
         {newCategory && <label>New category name<input required maxLength={60} pattern="[A-Za-z0-9][A-Za-z0-9 &'\(\),.+\-]*" value={value.category} onChange={(e) => onChange({ ...value, category: e.target.value, subcategory: "" })} /></label>}
         {newType && <label>New type name<input required maxLength={60} pattern="[A-Za-z0-9][A-Za-z0-9 &'\(\),.+\-]*" value={value.subcategory} onChange={(e) => change("subcategory", e.target.value)} /></label>}
         {onBulk && <div className="admin-bulk"><label className="admin-button">Many products at once<input type="file" accept="image/*" multiple aria-label="Bulk photos" onChange={(e) => choosePhotos(e, true)} /></label><p>Choose many photos and each one becomes a product, with the brand, category and type above. Add the names in your list.</p></div>}
-        <details className="admin-optional"><summary>Optional details <span>Price, colour & more</span></summary><div className="admin-fields">
-          <label>Price in ₹ <span className="admin-muted">optional</span><input type="number" inputMode="numeric" min={1} max={10000000} step={1} value={value.price ?? ""} placeholder="Whole rupees" onChange={(e) => change("price", e.target.value)} /></label>
+                  <label>Price in ₹ <span className="admin-muted">optional</span><input type="number" inputMode="numeric" min={1} max={10000000} step={1} value={value.price ?? ""} placeholder="Whole rupees" onChange={(e) => change("price", e.target.value)} /></label>
           <div className="admin-field-pair"><label>Colour<input value={value.color || ""} maxLength={80} onChange={(e) => change("color", e.target.value)} /></label><label>Model code<input value={value.model || ""} maxLength={80} onChange={(e) => change("model", e.target.value)} /></label></div>
           <label>Tags<input value={tag} placeholder="e.g. crystal, living room" maxLength={200} onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(); } }} /></label>
-          <div className="admin-chips">{value.tags.map((t) => <button type="button" className="admin-chip" key={t} aria-label={`Remove tag ${t}`} onClick={async () => { if (await askConfirm(`Remove the tag “${t}”?`)) change("tags", value.tags.filter((s) => s !== t)); }}>{t} ×</button>)}</div>
+          {value.tags.length > 0 && <div className="admin-chips">{value.tags.map((t) => <button type="button" className="admin-chip" key={t} aria-label={`Remove tag ${t}`} onClick={async () => { if (await askConfirm(`Remove the tag “${t}”?`)) change("tags", value.tags.filter((s) => s !== t)); }}>{t} ×</button>)}</div>}
           <label>Description<textarea value={value.description || ""} maxLength={2000} rows={3} onChange={(e) => change("description", e.target.value)} /></label>
-        </div></details>
       </div>
     </fieldset>
     {error && <p role="alert" className="admin-banner admin-error">{error}</p>}
