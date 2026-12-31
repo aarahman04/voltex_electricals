@@ -186,7 +186,7 @@ function OurPerson({ invoice, patch, onMore }) {
   const rows = invoice.references;
   return <section className="invoice-card" id="invoice-ours"><h2>Our person in charge</h2><div className="admin-fields">
     <div className="admin-field-pair">{rows.map(([label, value], index) => (label.trim() || value) && isOurPerson(label) && <label key={index}>{{ "Sales rep.": "Our person’s name", Mobile: "Our person’s phone" }[label] ?? label}<input autoComplete="off" type={/mobile|phone/i.test(label) ? "tel" : "text"} value={value} onChange={(e) => patch({ references: rows.with(index, [label, e.target.value]) })} /></label>)}</div>
-    <p className="admin-muted">Type this once. It stays on every new bill until you change it.</p>
+    <p className="admin-muted">Filled in on every new bill. A change here is for this bill only.</p>
     <button type="button" className="admin-button" onClick={onMore}>Change titles, PO number, place of supply</button>
   </div></section>;
 }

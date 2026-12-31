@@ -61,7 +61,13 @@ assert.deepEqual(from("36AALCV7125M1ZQ", "igst"), { taxMode: "split", state: "Te
 for (const [gstin, mode] of [["36AALCV7125M1ZQ", "split"], ["27AALCV7125M1ZQ", "igst"], ["27AALCV7125M1ZQ", "none"], ["27", "split"], ["", "split"]]) assert.equal(from(gstin, mode), null);
 
 // The last customer's PO and state never reach the next invoice.
-assert.deepEqual(nextReferences([["Sales rep.", "R"], ["Place of supply", "Goa"], ["Customer PO", "77"]], BUSINESS), [["Sales rep.", "R"], ["Place of supply", "Telangana"], ["Customer PO", ""]]);
+assert.deepEqual(nextReferences([["Sales rep.", "R"], ["Place of supply", "Goa"], ["Customer PO", "77"]], BUSINESS), [["Sales rep.", "Mohammed Nooruddin"], ["Place of supply", "Telangana"], ["Customer PO", ""]]);
+// Someone under another title keeps their own phone.
+assert.deepEqual(nextReferences([["Manager", "R"], ["Mobile", "1"]], BUSINESS).slice(0, 2), [["Manager", "R"], ["Mobile", "1"]]);
+// An unsent bill from before gets our person once; one they were taken off stays that way.
+const nobody = [["Sales rep.", ""], ["Mobile", ""]];
+const person = (fields) => upgradeInvoice({ ...blankInvoice({ references: nobody }), ...fields }).references[0][1];
+assert.deepEqual([person({ ourPerson: undefined }), person({ ourPerson: undefined, sent: "2026-01-01" }), person({})], ["Mohammed Nooruddin", "", ""]);
 
 // Codes come from the name until someone types over them.
 const typed = blankLine({ description: "4 sqmm wire, red" });

@@ -36,8 +36,14 @@ export const lineHsn = (line) => line.hsn ?? (hsnFor(line.kind ?? "") || hsnFor(
 
 export const TYPES = ["Quotation", "Tax Invoice", "Proforma Invoice"];
 
+// Our person on every new bill.
+const OUR_PERSON = [["Sales rep.", "Mohammed Nooruddin"], ["Mobile", "+91 63099 33720"]];
+const withOurPerson = (references) => references.map(([label, value]) => [label, OUR_PERSON.find(([name]) => name === label)?.[1] ?? value]);
+
 export const blankInvoice = (fields) => ({
   id: newId(),
+  // Tells a bill made before our person was filled in from one where they were taken off.
+  ourPerson: true,
   type: "Tax Invoice",
   number: "",
   date: today(),
@@ -49,7 +55,7 @@ export const blankInvoice = (fields) => ({
   customer: { name: "", phone: "", office: "", gstin: "", address: "", person: "", shipTo: "" },
   // [label, value] pairs, so a row can be renamed or added. Empty ones don't print.
   terms: [["Payment", "Immediate"], ["Delivery", ""]],
-  references: [["Sales rep.", ""], ["Mobile", ""], ["Place of supply", "Telangana"], ["Customer PO", ""], ["PO date", ""]],
+  references: [...OUR_PERSON, ["Place of supply", "Telangana"], ["Customer PO", ""], ["PO date", ""]],
   // null means the standard wording for the document type.
   introduction: null,
   closing: null,
@@ -79,9 +85,13 @@ export const BUSINESS = {
 // Invoices and business details stored before these fields existed.
 export function upgradeInvoice({ notes, ...stored }) {
   const blank = blankInvoice();
+  const references = stored.references ?? blank.references;
+  const nobody = OUR_PERSON.every(([name]) => references.some(([label, value]) => label === name && !value));
   return {
     ...blank,
     ...stored,
+    ourPerson: true,
+    references: !stored.ourPerson && !stored.sent && nobody ? withOurPerson(references) : references,
     type: stored.type === "Invoice" ? "Tax Invoice" : stored.type,
     customer: { ...blank.customer, ...stored.customer },
     closing: stored.closing ?? (notes || null),
@@ -196,7 +206,7 @@ export function introduction(invoice) {
   if (invoice.introduction != null) return invoice.introduction;
   const text = invoice.type === "Quotation"
     ? "Dear Sir/Madam,\nAs requested, we are pleased to quote the following rates for the supply of electrical materials."
-    : "Details of the electrical materials supplied are as follows.";
+    : `Details of the electrical materials ${invoice.type === "Proforma Invoice" ? "to be supplied" : "supplied"} are as follows.`;
   return invoice.taxMode === "none" ? text : `${text} Unit prices exclude GST.`;
 }
 
@@ -279,10 +289,10 @@ export const withPlace = (references, state) => references.map(([label, value]) 
 // everything but the place of supply and the customer's PO.
 export const isOurPerson = (label) => !isPlace(label) && !/\bPO\b/i.test(label);
 
-// References for the next invoice: the sales rep stays, but not the last
-// customer's PO or state.
+// References for the next invoice: back to our usual person, and without the last
+// customer's PO or state. With the title changed, the phone is that person's too.
 export const nextReferences = (references, business) =>
-  withPlace(references, stateOf(business.gstin) ?? "").map(([label, value]) => [label, /\bPO\b/i.test(label) ? "" : value]);
+  withPlace(references.some(([label]) => label === "Sales rep.") ? withOurPerson(references) : references, stateOf(business.gstin) ?? "").map(([label, value]) => [label, /\bPO\b/i.test(label) ? "" : value]);
 
 // Customers are known by name, however it's typed.
 export const sameName = (a, b) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
