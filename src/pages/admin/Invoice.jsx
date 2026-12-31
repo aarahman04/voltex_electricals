@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { TYPES, blankLine, closing, dueLabel, introduction, lineAmount, makeBackup, money, readBackup, showDate, taxAdvice, today, totals, unitPrice, validGstin, withOption, withPlace } from "../../lib/admin/invoice.js";
+import { TYPES, blankInvoice, blankLine, closing, dueLabel, introduction, isOurPerson, lineAmount, makeBackup, money, nextReferences, readBackup, showDate, taxAdvice, today, totals, unitPrice, validGstin, withOption, withPlace } from "../../lib/admin/invoice.js";
 import { search } from "../../lib/search.js";
 import InvoicePreview from "./InvoicePreview.jsx";
 import PaperView from "./PaperView.jsx";
@@ -175,7 +175,17 @@ function MessagesSheet({ invoice, business, patch, onClose }) {
   </div></Sheet>;
 }
 
-function Customer({ bill }) {
+// Our own person on the job. The same rows are under "Terms and references",
+// where they can be renamed ("Project manager") or more added.
+function OurPerson({ invoice, patch, onMore }) {
+  const rows = invoice.references;
+  return <section className="invoice-card" id="invoice-ours"><h2>Who is in charge from our side?</h2><div className="admin-fields">
+    <div className="admin-field-pair">{rows.map(([label, value], index) => (label.trim() || value) && isOurPerson(label) && <label key={index}>{{ "Sales rep.": "Our person’s name", Mobile: "Our person’s phone" }[label] ?? label}<input autoComplete="off" type={/mobile|phone/i.test(label) ? "tel" : "text"} value={value} onChange={(e) => patch({ references: rows.with(index, [label, e.target.value]) })} /></label>)}</div>
+    <button type="button" className="admin-button" onClick={onMore}>Change titles, PO number, place of supply</button>
+  </div></section>;
+}
+
+function Customer({ bill, askConfirm }) {
   const { invoice, patch, others } = bill;
   const { customer } = invoice;
   const field = (key) => ({ autoComplete: "off", value: customer[key], onChange: (e) => patch({ customer: { ...customer, [key]: e.target.value } }) });
@@ -184,15 +194,17 @@ function Customer({ bill }) {
   const known = typed.length < 2 ? [] : [...new Map(others.map((item) => [item.customer.name.trim().toLowerCase(), item.customer]).reverse())]
     .filter(([name, details]) => name.includes(typed) && JSON.stringify(details) !== JSON.stringify(customer)).slice(0, 3);
   const gstin = customer.gstin.trim();
-  const extra = [customer.address, gstin && `GSTIN ${gstin}`, customer.person, customer.shipTo && "Ship to added"].filter(Boolean).join(" · ").replace(/\n/g, ", ");
+  const extra = [customer.address, gstin && `GSTIN ${gstin}`, customer.office, customer.shipTo && "Ship to added"].filter(Boolean).join(" · ").replace(/\n/g, ", ");
   return <section className="invoice-card" id="invoice-customer"><h2>Who is it for?</h2><div className="admin-fields">
-    <div className="admin-field-pair"><label>Customer name<input autoCapitalize="words" {...field("name")} /></label><label>Phone<input type="tel" {...field("phone")} /></label></div>
+    <label>Customer or company name<input autoCapitalize="words" {...field("name")} /></label>
     {known.length > 0 && <div className="admin-chips invoice-known">{known.map(([name, details]) => <button type="button" className="admin-chip" key={name} onClick={() => patch({ customer: details })}>Fill in {details.name}</button>)}</div>}
-    <details className="admin-optional"><summary>Address and GST number<span>{extra || "If you have them"}</span></summary><div className="admin-fields">
+    <div className="admin-field-pair"><label>Their person in charge<input autoCapitalize="words" {...field("person")} /></label><label>That person’s phone<input type="tel" {...field("phone")} /></label></div>
+    <details className="admin-optional"><summary>Address, GST number, company phone<span>{extra || "If you have them"}</span></summary><div className="admin-fields">
       <label>Address<textarea rows={2} {...field("address")} /></label>
-      <div className="admin-field-pair"><label>Customer GSTIN<input autoCapitalize="characters" {...field("gstin")} />{gstin && !validGstin(gstin) && <span className="admin-muted">Not a full GSTIN yet: 15 letters and numbers.</span>}</label><label>Kind attention (contact person)<input autoCapitalize="words" {...field("person")} /></label></div>
+      <div className="admin-field-pair"><label>Customer GSTIN<input autoCapitalize="characters" {...field("gstin")} />{gstin && !validGstin(gstin) && <span className="admin-muted">Not a full GSTIN yet: 15 letters and numbers.</span>}</label><label>Company phone, if different<input type="tel" {...field("office")} /></label></div>
       <label>Ship to, if different<textarea rows={2} {...field("shipTo")} /></label>
     </div></details>
+    {Object.values(customer).some(Boolean) && <button type="button" className="admin-button" onClick={async () => { if (await askConfirm("Clear this customer’s name, person, phone, address and PO number from this bill? Other bills keep theirs.", { yes: "Clear them", no: "Keep them" })) patch({ customer: blankInvoice().customer, references: nextReferences(invoice.references, bill.business) }); }}>Different customer? Clear these details</button>}
   </div></section>;
 }
 
@@ -410,7 +422,8 @@ export default function Invoice({ state, bill }) {
             <details className="admin-optional" id="invoice-number" open={wide || undefined}><summary>Bill number and date<span>{[invoice.number || "No number yet", showDate(invoice.date)].join(" · ")}</span></summary><div className="invoice-two"><label>Number<input maxLength={16} {...field("number")} /></label><label>Date<input type="date" {...field("date")} /></label></div><p className="admin-muted number-note">The number goes up by one with every new bill, whoever the customer is. If your last bill had another number, type the next one here once and it carries on from there.</p></details>
             {taken && <p className="admin-banner invoice-hint">{invoice.number} is already used on another {invoice.type.toLowerCase()}.</p>}
           </section>
-          <Customer key={invoice.id} bill={bill} />
+          <Customer key={invoice.id} bill={bill} askConfirm={askConfirm} />
+          <OurPerson invoice={invoice} patch={patch} onMore={() => setSheet("terms")} />
         </div>
         <section><div className="invoice-items-head"><h2>Products <span>{lines.length}</span></h2></div>
           {lines.length > LONG && <Find label="Find on this bill" value={find} onChange={setFind}>{!wide && <button type="button" className="switch-btn" onClick={() => setSheet("picker")}>+ Add</button>}</Find>}

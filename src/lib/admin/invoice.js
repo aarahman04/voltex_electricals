@@ -39,7 +39,7 @@ export const blankInvoice = (fields) => ({
   sent: "",
   // When it was last edited, to tell which copy is newer when restoring.
   changed: 0,
-  customer: { name: "", phone: "", gstin: "", address: "", person: "", shipTo: "" },
+  customer: { name: "", phone: "", office: "", gstin: "", address: "", person: "", shipTo: "" },
   // [label, value] pairs, so a row can be renamed or added. Empty ones don't print.
   terms: [["Payment", "Immediate"], ["Delivery", ""]],
   references: [["Sales rep.", ""], ["Mobile", ""], ["Place of supply", "Telangana"], ["Customer PO", ""], ["PO date", ""]],
@@ -268,6 +268,10 @@ export function taxAdvice(invoice, business) {
 
 const isPlace = (label) => /place of supply/i.test(label);
 export const withPlace = (references, state) => references.map(([label, value]) => [label, isPlace(label) ? state : value]);
+
+// The rows about our own person on the job, whatever they've been renamed to:
+// everything but the place of supply and the customer's PO.
+export const isOurPerson = (label) => !isPlace(label) && !/\bPO\b/i.test(label);
 
 // References for the next invoice: the sales rep stays, but not the last
 // customer's PO or state.
