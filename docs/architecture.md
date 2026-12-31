@@ -66,7 +66,7 @@ Deleted: `CylinderCarousel`, `Skeleton`, `Cart`.
 
 Vercel, from the GitHub app — no `.vercel/` link and no Actions workflow in the repo. `npm run build` runs `prebuild` (`scripts/normalize.mjs`) first, so a clean checkout regenerates `Products/normalized/` from the tracked raw brand data before Vite builds.
 
-`vercel.json` carries the **SPA rewrite** — `/(.*)` → `/index.html`. Without it every deep link 404s at the edge: the app is a `BrowserRouter` (`src/main.jsx:9`) and Vercel serves `dist/` statically, so `/c/Fans` matches no file. Vercel resolves real files before applying rewrites, so `/assets/*` and `/favicon.svg` are untouched. Also sets immutable caching on the content-hashed `/assets/*` and three baseline security headers. `public/robots.txt` allows all; no sitemap yet.
+`vercel.json` carries the **SPA rewrite** — everything except `/assets/*` → `/index.html`. Without it every deep link 404s at the edge: the app is a `BrowserRouter` (`src/main.jsx:9`) and Vercel serves `dist/` statically, so `/c/Fans` matches no file. Vercel resolves real files before applying rewrites, so `/assets/*` and `/favicon.svg` are untouched. A missing `/assets/*` file is a real 404, and those files are cached for an hour rather than a year: during a rollout a request can reach a server that lacks the new file, and the browser would keep that wrong answer. Also sets that caching and three baseline security headers. `public/robots.txt` allows all; no sitemap yet.
 
 Consequence: every URL now returns 200 and the client renders `NotFound` for a missing product — a soft 404, accepted (D17).
 

@@ -18,6 +18,12 @@ In rough priority order. None of this blocks the redesign.
 - **Enquiry submission** is not wired to a backend — `/enquiry` and `/contact` are previews. Needs a form endpoint / email integration.
 - Accounts, real cart, checkout — not in scope.
 
+## Invoices (asked for by the owner, do next)
+- **"Counted in" should fill itself in from the product.** Today every new item starts as Numbers (NOS) and the unit is changed by hand. The same product keeps its last unit on that device, and a pasted list keeps the units written in it. Wanted: work it out from the name or product type, the way `hsnFor()` in `src/lib/admin/codes.js` does the HSN code, still changeable by hand.
+  - Numbers: fans, tube lights, bulbs, panel lights, switches, sockets, plates, MCB/RCCB, geysers, tape, lugs, glands, boxes.
+  - Metres: wires and cables; Rolls when the name says roll or coil ("90 metre roll").
+  - Ask the owner first: wire by the metre or by the roll? PVC pipe by the length (number) or by the metre? Anything sold by box, packet, set or pair?
+
 ## Brand assets
 - **Brand logos** — 3 of 14 in: `public/brands/{crompton.png,havells.svg,philips.png}`. The remaining 11 still use tinted wordmark chips. Drop a real logo into `public/brands/<slug>.{svg,png}` and set `brand.logo` — `<BrandMark/>` renders it on the same tinted plate, so nothing reflows.
 
