@@ -45,6 +45,8 @@ The API is at `/api/admin`. It runs as a Vercel Function. Only authenticated req
 
 Invoices, customer details and business details are kept in the browser's `localStorage` on that device. They must not go through `/api/admin`: it commits to this repository, which is public.
 
+Each kind of document has one running number for all customers, starting again every April (`suggestNumber`), as GST Rule 46(b) asks. Numbers are kept per device too, so make tax invoices on one device. A bill is sent as a PDF or as PNG images, both drawn by `draw` in `pdf.js`.
+
 The open invoice is stored on every change; there is no Save button. "Back up" and "Restore" under All move invoices between devices as a file. That file holds customer details, so never commit it.
 
 ## Search

@@ -244,6 +244,13 @@
 .invoice-paper { overflow: auto; background: white; border: 1px solid var(--color-seam-strong); }
 .invoice-paper > div { overflow: hidden; }
 .invoice-paper > div > div { width: 297mm; transform-origin: 0 0; }
+.send-as { display: grid; gap: 14px; margin-bottom: 18px; font-size: 15px; font-weight: 600; }
+.send-as .choices { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.file-name { display: flex; align-items: center; gap: 6px; }
+.file-name input { flex: 1; min-width: 0; margin-top: 0 !important; }
+.file-name span { color: var(--color-ink-muted); font-weight: 400; }
+.number-note { margin-top: 10px; font-size: 14px; line-height: 1.5; }
+@media (min-width: 720px) { .send-as { grid-template-columns: 260px minmax(0,1fr); align-items: end; } }
 .invoice-share { flex-basis: 100% !important; }
 .invoice-share ~ .admin-button { flex: 1; }
 @media (max-width: 999px) {

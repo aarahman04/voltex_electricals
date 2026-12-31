@@ -34,6 +34,49 @@ async function picture(svg) {
 
 const rgb = (color) => color.match(/[\d.]+/g).map(Number);
 
+// Page images, for sending as pictures: the same drawing, onto a canvas.
+export async function toImages(pages) {
+  const scale = 3;
+  const canvases = [];
+  let pen;
+  let font = {};
+  const colour = (r, g, b) => `rgb(${r} ${g} ${b})`;
+  const logo = new Image();
+  logo.src = await picture(pages[0].querySelector("svg"));
+  await logo.decode();
+  const surface = {
+    addPage() {
+      const { width, height } = pages[canvases.length].getBoundingClientRect();
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * PT * scale);
+      canvas.height = Math.round(height * PT * scale);
+      canvases.push(canvas);
+      pen = canvas.getContext("2d");
+      pen.fillStyle = "white";
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.scale(scale, scale);
+    },
+    setFillColor(...c) { pen.fillStyle = colour(...c); },
+    setDrawColor(...c) { pen.strokeStyle = colour(...c); },
+    setLineWidth(width) { pen.lineWidth = width; },
+    rect(...box) { pen.fillRect(...box.slice(0, 4)); },
+    line(x1, y1, x2, y2) { pen.beginPath(); pen.moveTo(x1, y1); pen.lineTo(x2, y2); pen.stroke(); },
+    addImage(_data, _type, ...box) { pen.drawImage(logo, ...box.slice(0, 4)); },
+    setFont(_name, weight) { font = { ...font, weight }; },
+    setFontSize(size) { font = { ...font, size }; },
+    setTextColor(...c) { font = { ...font, colour: colour(...c) }; },
+    text(text, x, y, { charSpace }) {
+      pen.fillStyle = font.colour;
+      pen.font = `${font.weight} ${font.size}px "Voltex Print", Arial, sans-serif`;
+      if (!charSpace) return pen.fillText(text, x, y);
+      for (const letter of text) { pen.fillText(letter, x, y); x += pen.measureText(letter).width + charSpace; }
+    },
+  };
+  surface.addPage();
+  draw(pages, surface);
+  return Promise.all(canvases.map((canvas) => new Promise((resolve, reject) => { canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not make the image. Send the PDF instead."))), "image/png"); })));
+}
+
 export async function toPdf(pages) {
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4", compress: true });
   const [normal, heavy] = await Promise.all([base64(regular), base64(bold)]);
@@ -41,8 +84,11 @@ export async function toPdf(pages) {
   doc.addFont("regular.ttf", FONT, "normal");
   doc.addFileToVFS("bold.ttf", heavy);
   doc.addFont("bold.ttf", FONT, "bold");
-  const logo = await picture(pages[0].querySelector("svg"));
+  draw(pages, doc, await picture(pages[0].querySelector("svg")));
+  return doc.output("blob");
+}
 
+function draw(pages, doc, logo) {
   pages.forEach((page, number) => {
     if (number) doc.addPage();
     const origin = page.getBoundingClientRect();
@@ -109,7 +155,6 @@ export async function toPdf(pages) {
       }
     }
   });
-  return doc.output("blob");
 }
 
 // Letters the PDF font doesn't have, such as Hindi or Telugu. The browser's own

@@ -6,6 +6,8 @@ import { BUSINESS, blankInvoice, blankLine, nextReferences, recall, remembered, 
 const CURRENT = "voltex-admin:invoice";
 const OTHERS = "voltex-admin:invoices";
 const SELLER = "voltex-admin:invoice-business";
+// Numbers of bills that were sent and then deleted: the customer still has them.
+const USED = "voltex-admin:invoice-numbers-used";
 
 function read(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
@@ -41,10 +43,13 @@ function useStored(key, fallback, upgrade) {
 const hasContent = (invoice) => invoice.lines.length > 0 || invoice.customer.name.trim() !== "";
 
 const upgradeList = (list) => list.map(upgradeInvoice);
-// A blank one left open since last week is for today.
+const keep = (value) => value;
+// A blank one left open since last week is for today. One that never got a
+// number gets the next.
 function upgradeOpen(stored) {
   const invoice = upgradeInvoice(stored);
-  return hasContent(invoice) ? invoice : { ...invoice, date: today() };
+  const number = invoice.number || (invoice.sent ? "" : suggestNumber(invoice.type, [...read(OTHERS, []).filter((item) => item.id !== invoice.id), ...read(USED, [])]));
+  return hasContent(invoice) ? { ...invoice, number } : { ...invoice, number, date: today() };
 }
 
 // There is no Save button: the open invoice is stored on every change, and is
@@ -53,10 +58,12 @@ export function useInvoice() {
   const [invoice, setInvoice, invoiceFailed] = useStored(CURRENT, blankInvoice(), upgradeOpen);
   const [stored, setStored, storedFailed] = useStored(OTHERS, [], upgradeList);
   const [business, setBusiness, businessFailed] = useStored(SELLER, BUSINESS, upgradeBusiness);
+  const [used, setUsed] = useStored(USED, [], keep);
   const others = useMemo(() => stored.filter((item) => item.id !== invoice.id), [stored, invoice.id]);
   const items = useMemo(() => remembered(others), [others]);
   const saved = hasContent(invoice) ? [invoice, ...others] : others;
 
+  const nextFor = (type, bills) => suggestNumber(type, [...bills, ...used]);
   const patch = (fields) => setInvoice((current) => ({ ...current, ...fields, changed: Date.now() }));
   const setLines = (change) => setInvoice((current) => ({ ...current, lines: change(current.lines), changed: Date.now() }));
   // Put the open invoice in the list and show another.
@@ -68,7 +75,7 @@ export function useInvoice() {
     const { id, date, due, sent } = blankInvoice();
     // "Pleased to quote" has no place on an invoice, even in their own words.
     const reword = (text) => (type !== source.type && /quot/i.test(text ?? "") ? null : text);
-    return { ...source, id, date, due, sent, type, changed: Date.now(), introduction: reword(source.introduction), closing: reword(source.closing), number: suggestNumber(type, saved), lines: source.lines.map((line) => ({ ...line, id: blankLine().id })) };
+    return { ...source, id, date, due, sent, type, changed: Date.now(), introduction: reword(source.introduction), closing: reword(source.closing), number: nextFor(type, saved), lines: source.lines.map((line) => ({ ...line, id: blankLine().id })) };
   };
   return {
     invoice, saved, others, items, business, setBusiness, patch, setLines,
@@ -82,7 +89,7 @@ export function useInvoice() {
     addAll: (added) => setLines((lines) => [...lines, ...added.map((line) => recall(line, items))]),
     // A number the app filled in follows the type; one typed by hand stays.
     setType: (type) => setInvoice((current) => ({
-      ...current, type, changed: Date.now(), number: !current.number || current.number === suggestNumber(current.type, others) ? suggestNumber(type, others) : current.number,
+      ...current, type, changed: Date.now(), number: !current.number || current.number === nextFor(current.type, others) ? nextFor(type, others) : current.number,
     })),
     markSent: () => {
       patch({ sent: today() });
@@ -91,13 +98,16 @@ export function useInvoice() {
     },
     open: show,
     remove: (id) => {
+      const gone = saved.find((item) => item.id === id);
+      const spent = gone.sent && gone.number ? [{ type: gone.type, number: gone.number }] : [];
+      setUsed([...spent, ...used]);
       setStored(others.filter((item) => item.id !== id));
-      if (id === invoice.id) setInvoice(blankInvoice({ type: invoice.type, number: invoice.number, references: nextReferences(invoice.references, business) }));
+      if (id === invoice.id) setInvoice(blankInvoice({ type: invoice.type, number: spent.length ? suggestNumber(invoice.type, [...others, ...spent, ...used]) : invoice.number, references: nextReferences(invoice.references, business) }));
     },
     // Terms and the sales rep carry over to the next one.
     start: () => show(blankInvoice({
       type: invoice.type,
-      number: suggestNumber(invoice.type, saved),
+      number: nextFor(invoice.type, saved),
       terms: invoice.terms,
       references: nextReferences(invoice.references, business),
       cgst: invoice.cgst, sgst: invoice.sgst, igst: invoice.igst, roundOff: invoice.roundOff,
@@ -112,6 +122,8 @@ export function useInvoice() {
       const ids = new Set(added.map((item) => item.id));
       setStored([...others.filter((item) => !ids.has(item.id)), ...added.filter((item) => item.id !== invoice.id)]);
       if (ids.has(invoice.id)) setInvoice(added.find((item) => item.id === invoice.id));
+      // Nothing on the open one yet: number it after the ones just brought in.
+      else if (!hasContent(invoice)) setInvoice({ ...invoice, number: nextFor(invoice.type, [...added, ...others]) });
       if (!saved.length) setBusiness(backup.business);
       return added.length;
     },

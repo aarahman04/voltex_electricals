@@ -97,7 +97,12 @@ for (const bad of ["", "{}", "[]", '{"voltexInvoices":1}']) assert.throws(() => 
 const used = [{ type: "Tax Invoice", number: "A/008" }, { type: "Quotation", number: "Q/3" }, { type: "Tax Invoice", number: "A/009" }];
 assert.equal(suggestNumber("Tax Invoice", used), "A/010");
 assert.equal(suggestNumber("Quotation", used), "Q/4");
-assert.equal(suggestNumber("Proforma Invoice", used), "");
+assert.equal(suggestNumber("Proforma Invoice", used, "2026-12-31"), "VE/PI/26-27/001");
+assert.equal(suggestNumber("Tax Invoice", [], "2027-03-31"), "VE/26-27/001");
+assert.equal(suggestNumber("Quotation", [], "2027-04-01"), "VE/QT/27-28/001");
+// Typed once as 14, it carries on from there for every customer.
+assert.equal(suggestNumber("Tax Invoice", [{ type: "Tax Invoice", number: "14" }]), "15");
+assert.equal(suggestNumber("Tax Invoice", [{ type: "Tax Invoice", number: "13" }, { type: "Tax Invoice", number: "14" }]), "15");
 
 // A new financial year starts a new series.
 const lastYear = [{ type: "Tax Invoice", number: "VE/26-27/045" }];

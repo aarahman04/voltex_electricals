@@ -407,7 +407,7 @@ export default function Invoice({ state, bill }) {
       <div className="invoice-layout"><div className="invoice-form" data-step={step}>
         <div>
           <section className="invoice-card"><h2>What are you making?</h2><div className="invoice-types" role="group" aria-label="Kind of document">{TYPES.map((type) => <button key={type} type="button" className="pick-row" aria-pressed={invoice.type === type} onClick={() => bill.setType(type)}><strong>{type}</strong><span>{KINDS[type]}</span></button>)}</div>
-            <details className="admin-optional" id="invoice-number" open={wide || undefined}><summary>Bill number and date<span>{[invoice.number || "No number yet", showDate(invoice.date)].join(" · ")}</span></summary><div className="invoice-two"><label>Number<input placeholder="VE/26-27/001" {...field("number")} /></label><label>Date<input type="date" {...field("date")} /></label></div></details>
+            <details className="admin-optional" id="invoice-number" open={wide || undefined}><summary>Bill number and date<span>{[invoice.number || "No number yet", showDate(invoice.date)].join(" · ")}</span></summary><div className="invoice-two"><label>Number<input maxLength={16} {...field("number")} /></label><label>Date<input type="date" {...field("date")} /></label></div><p className="admin-muted number-note">The number goes up by one with every new bill, whoever the customer is. If your last bill had another number, type the next one here once and it carries on from there.</p></details>
             {taken && <p className="admin-banner invoice-hint">{invoice.number} is already used on another {invoice.type.toLowerCase()}.</p>}
           </section>
           <Customer key={invoice.id} bill={bill} />

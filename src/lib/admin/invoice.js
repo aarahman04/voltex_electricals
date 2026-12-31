@@ -138,11 +138,21 @@ function newYearNumber(previous, date) {
   return start > Number(match[2]) ? `${match[1]}${pad(start, 2)}-${pad((start + 1) % 100, 2)}${match[4]}${pad(1, match[5].length)}` : null;
 }
 
+// GST wants one running series a financial year, whoever the customer is, in at
+// most 16 characters. Quotations and proformas are not tax invoices, so they
+// count on their own.
+const FIRST = { "Tax Invoice": "VE", Quotation: "VE/QT", "Proforma Invoice": "VE/PI" };
+const firstNumber = (type, date) => {
+  const [year, month] = date.split("-").map(Number);
+  const start = month < 4 ? year - 1 : year;
+  return `${FIRST[type]}/${String(start).slice(2)}-${String(start + 1).slice(2)}/001`;
+};
+
 // The number after the last one used for this kind of document, skipping any
 // already taken (an old invoice saved again is newest in the list).
 export function suggestNumber(type, saved, date = today()) {
   const last = saved.find((item) => item.type === type && item.number)?.number;
-  let number = newYearNumber(last, date) ?? nextNumber(last);
+  let number = last ? newYearNumber(last, date) ?? nextNumber(last) : firstNumber(type, date);
   while (number && saved.some((item) => item.type === type && item.number === number)) number = nextNumber(number);
   return number;
 }
@@ -235,8 +245,8 @@ export function paperData(invoice, business) {
   };
 }
 
-export const fileName = (invoice) =>
-  [invoice.number, invoice.customer.name, showDate(invoice.date), invoice.type].filter(Boolean).map(clean).join(" ").replace(/[^\p{L}\p{M}\p{N} .&()-]+/gu, "-").slice(0, 120);
+export const fileName = (invoice) => tidyFileName([invoice.number, invoice.customer.name, showDate(invoice.date), invoice.type].filter(Boolean).join(" "));
+export const tidyFileName = (name) => clean(name).trim().replace(/[^\p{L}\p{M}\p{N} .&()-]+/gu, "-").slice(0, 120);
 
 // The first two digits of a GSTIN are the state.
 const STATES = {
